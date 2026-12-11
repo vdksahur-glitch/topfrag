@@ -7,6 +7,9 @@ Topfrag is a stat tracker for Rainbow Six Siege players. It is in development.
 - **Ranked stats, split by queue:** Solo/Duo and Flex shown separately, with rank, rank points, K/D, kills per match and win rate.
 - **Operator stats:** every operator a player uses, split into attack and defense, with pick rate, K/D and win rate.
 - **Best and worst maps:** each player's strongest and weakest maps this season.
+- **My profile:** your own ranks for both queues, your recent ranked matches with wins, losses, K/D and rank point changes, plus your operators and maps.
+- **Leaderboard:** the top ranked players for Solo/Duo and Flex on PC, console or all platforms, from official stats API data.
+- **Live game:** scout the lobby you're in, or load your last match to fill both teams in one click.
 - **Lobby scout:** enter or scan the five enemy names (and your own team) to see everyone's rank, K/D, mains and threat level at once.
 - **Ban advice:** which attacker and defender to ban against that lobby, and which map to ban from the maps offered in the current ranked pool. It takes your own team's mains into account.
 - **Topfrag AI:** a written game plan for the lobby, and a chat that answers Siege questions using the scouted stats.
