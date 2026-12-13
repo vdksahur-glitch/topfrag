@@ -5,7 +5,7 @@ window.TOPFRAG_SITE = {
   //   API_BASE: 'https://topfrag-api.yourname.workers.dev',
   // This is the only line to change. Never put an API key in this file: everyone can read it.
   // Empty: the site runs on made-up sample players, marked "Preview".
-  API_BASE: '',
+  API_BASE: 'https://topfrag-ap.vdksahur.workers.dev',
   // Path in front of every stats.cc-style route on the key server.
   API_PREFIX: '/siege/v2',
   // Where the "Get the app" buttons go.
