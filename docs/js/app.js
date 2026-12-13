@@ -83,8 +83,8 @@
     if (tier === 'Champion') mark = `<path d="M21 ${div ? 21 : 26}l4 5 7-8 7 8 4-5-2 ${div ? 11 : 13}H23z" fill="${col}"/>`;
     else if (tier === 'Diamond' || tier === 'Emerald') mark = `<path d="M32 15l6 6-6 6-6-6z" fill="${col}" opacity=".95"/>`;
     const PIPS = { Copper: 1, Bronze: 2, Silver: 3, Gold: 4, Platinum: 5 }[tier] || 0;
-    for (let i = 0; i < PIPS; i++) mark += `<circle cx="${32 + (i - (PIPS - 1) / 2) * 5}" cy="17" r="1.8" fill="${col}"/>`;
     const small = size < 40;
+    for (let i = 0; i < PIPS; i++) mark += small ? `<circle cx="${32 + (i - (PIPS - 1) / 2) * 8}" cy="32" r="3.2" fill="${col}"/>` : `<circle cx="${32 + (i - (PIPS - 1) / 2) * 5}" cy="17" r="1.8" fill="${col}"/>`;
     const numY = tier === 'Champion' || tier === 'Diamond' || tier === 'Emerald' ? 46 : 40;
     const num = tier === 'Unranked' ? (small ? `<path d="M25 32h14" stroke="#8A9599" stroke-width="3" stroke-linecap="round"/>` : `<text x="32" y="38" text-anchor="middle" font-family="Barlow SC, sans-serif" font-weight="800" font-size="13" letter-spacing=".5" fill="#8A9599">UNR</text>`)
       : small ? '' : div ? `<text x="32" y="${numY}" text-anchor="middle" font-family="Barlow SC, sans-serif" font-weight="800" font-size="${div.length > 2 ? 15 : 18}" fill="#fff">${div}</text>` : '';
@@ -107,7 +107,7 @@
   }
   const skel = (h, w) => `<div class="skel" style="height:${h}px;${w ? 'width:' + w : ''}"></div>`;
   const hint = '<div class="scroll-hint muted xs">Swipe the table sideways for more</div>';
-  const tbl = (label, inner) => `${hint}<div class="tbl-wrap" role="region" aria-label="${esc(label)}" tabindex="0">${inner}</div>`;
+  const tbl = (label, inner, wide = true) => `${wide ? hint : ''}<div class="tbl-wrap" role="region" aria-label="${esc(label)}" tabindex="0">${inner}</div>`;
 
   // ---------- possible-cheater flag (rules shared with the app) ----------
   function cheatPop(btn, p, r, queue) {
@@ -134,7 +134,7 @@
       ${hist ? `<div class="pop-h">Rank history · ${esc(qName(queue))}</div><table><tr><td class="muted xs">Season</td><td class="muted xs">Best rank</td><td class="muted xs">K/D</td><td class="muted xs">Games</td></tr>${hist}</table>` : ''}
       <div class="muted xs" style="margin-top:10px">Worked out in your browser from public stats.cc numbers. Please don't harass anyone over it; report players in game if you think they cheat.</div>`;
     document.body.appendChild(pop);
-    const behind = [view, $('.top'), $('.foot')].filter(Boolean);
+    const behind = [$('.skip'), view, $('.top'), $('.foot')].filter(Boolean);
     behind.forEach(el => el.inert = true);
     const close = () => { behind.forEach(el => el.inert = false); pop.remove(); document.removeEventListener('keydown', onKey); document.removeEventListener('click', off); if (document.body.contains(btn)) btn.focus(); };
     const onKey = ev => { if (ev.key === 'Escape') close(); };
@@ -279,7 +279,7 @@
       </div>
       <div class="mock" aria-hidden="true">
         <div class="bar-t"><b>ENEMY TEAM</b><span class="muted xs">Hold Tab</span></div>
-        ${[['Vexa.GG', 4720, '1.48'], ['Kestrel_007', 3980, '1.21'], ['RonaldRuss', 3240, '1.05'], ['SilentWire', 3610, '0.97']].map(([n, rp, k]) => `<div class="mrow">${emblem(rk(rp), 24)}<span>${n}</span><span class="dim xs">${esc(rk(rp).name)}</span><b class="tnum">${k}</b></div>`).join('')}
+        ${[['Nightjar.TV', 4720, '1.48'], ['Halcyon_7', 3980, '1.21'], ['brickwall', 3240, '1.05'], ['Ostrava', 3610, '0.97']].map(([n, rp, k]) => `<div class="mrow">${emblem(rk(rp), 24)}<span>${n}</span><span class="dim xs">${esc(rk(rp).name)}</span><b class="tnum">${k}</b></div>`).join('')}
         <div class="mrow">${emblem(null, 24)}<span class="muted">Player_2X8K</span><span class="dim xs">Hidden</span><b class="tnum muted">–</b></div>
         <div class="ban"><span class="label">Ban now</span><span class="tag loss">${icon('ban')}Ash</span><span class="muted xs">Won the round? Thermite next</span></div>
       </div>
@@ -326,7 +326,7 @@
         <td class="r hide-sm">${r.id && !r.hidden ? `<a class="muted" aria-label="Open ${esc(r.name)} on stats.cc" title="Open on stats.cc" href="${esc(API.statsccLink({ name: r.name, profileId: r.id }))}" target="_blank" rel="noopener">${icon('ext')}</a>` : ''}</td></tr>`;
     };
     body.innerHTML = podium + `<section class="card fade">${tbl('Leaderboard', `<table class="t"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r hide-sm" title="Places moved in the last 24 hours">24h</th><th class="r hide-sm">K/D</th><th class="r hide-sm">Win %</th><th class="r hide-sm">Matches</th><th class="hide-sm"><span class="sr-only">stats.cc</span></th></tr></thead><tbody>
-      ${lb.rows.map(row).join('')}</tbody></table>`)}<div class="muted sm" id="lbNone" hidden style="padding:16px 0 0">Nobody by that name on this page.</div></section>
+      ${lb.rows.map(row).join('')}</tbody></table>`, false)}<div class="muted sm" id="lbNone" role="status" hidden style="padding:16px 0 0">Nobody by that name on this page.</div></section>
       <nav class="pager" aria-label="Pages">${page > 1 ? `<a class="btn-ghost sm" href="${L(queue, plat, page - 1)}">${icon('left')}Previous</a>` : ''}<span class="dim sm">Page ${page}</span>${lb.more ? `<a class="btn-ghost sm" href="${L(queue, plat, page + 1)}">Next${icon('right')}</a>` : ''}</nav>
       <div style="text-align:center">${powered()}${lb.updated ? ` <span class="muted xs">· Updated ${esc(ago(lb.updated))}</span>` : ''}</div>`;
     $('#lbFind').addEventListener('input', ev => {
@@ -367,7 +367,6 @@
     const tags = [];
     if (p.cheater || p.banned) tags.push('<span class="tag loss">Banned for cheating</span>');
     if (p.hidden) tags.push('<span class="tag amber">Private profile</span>');
-    if (p.sample) tags.push('<span class="tag amber">Preview player</span>');
     const col = r ? r.color : null;
     view.innerHTML = `<section class="p-hero fade" ${col ? `style="--tier:${col};--tier-soft:${soft(col, 0.14)}"` : ''}>
         ${emblem(r, 96)}
@@ -390,10 +389,10 @@
     const rb = $('#btnRefresh');
     if (rb) rb.onclick = async () => {
       rb.disabled = true; rb.lastChild.textContent = 'Updating…';
-      try { await API.refresh(p); P = null; await playerPage(plat, name, tab); toast('Stats updated'); }
+      try { await API.refresh(p); P = null; await playerPage(plat, name, tab); refocus('#btnRefresh'); toast('Stats updated'); }
       catch (e) { rb.disabled = false; rb.lastChild.textContent = 'Update'; toast(e.message || 'Couldn\'t update right now'); }
     };
-    $$('#queueTabs button').forEach(bt => bt.onclick = () => { store.set('queue', bt.dataset.q); playerPage(plat, name, tab); });
+    $$('#queueTabs button').forEach(bt => bt.onclick = async () => { const q = bt.dataset.q; store.set('queue', q); await playerPage(plat, name, tab); refocus(`#queueTabs [data-q="${q}"]`); });
     const body = $('#pBody');
     if (p.hidden) { body.innerHTML = `<div class="empty"><div class="big">This profile is private</div><p>${esc(p.name)} hides their stats, so Topfrag shows nothing more. Players in streamer mode stay hidden too.</p></div>`; return; }
     getHist(p).then(h => { const lp = $('#lastPlayed'); if (lp && stillOn(p) && h && h[0] && h[0].endedAt) { lp.textContent = 'Last played ' + ago(h[0].endedAt); lp.hidden = false; } }).catch(() => {});
@@ -408,6 +407,8 @@
     } catch (e) { body.innerHTML = errorBox(e, true); const bt = $('[data-retry]', body); if (bt) bt.onclick = () => playerPage(plat, name, tab); }
   }
   const stillOn = p => P && P.p === p;
+  // After a control re-draws the page, put keyboard focus back on it.
+  const refocus = sel => { const el = $(sel); if (el) el.focus({ preventScroll: true }); };
 
   async function getHist(p) {
     if (P && P.p === p && P.hist) return P.hist;
@@ -451,7 +452,7 @@
     const T = (k, v, sub, cls) => `<div class="stat"><div class="k">${k}</div><div class="v tnum ${cls || ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
     const o = opTotals(s.ops), from = s.opsFrom && s.opsFrom !== queue ? (s.opsFrom === 'any' ? 'all ranked' : qShort(s.opsFrom)) : '';
     const note = x => from ? `${x} · ${from}` : x;
-    if (!played(b)) return `<div class="stats o-stats">${T('K/D', '–')}${T('Win %', '–')}${T('Kills / round', '–')}${T('Headshot %', '–')}${T('Entry %', '–')}${T('W-L-A', '0-0-0')}</div>`;
+    if (!played(b)) return `<div class="stats o-stats">${T('K/D', '–', 'no ranked games')}${T('Win %', '–')}${T('Kills / round', o.kpr == null ? '–' : o.kpr.toFixed(2), o.rounds ? note(`${int(o.rounds)} rounds`) : '')}${T('Headshot %', pct100(o.hs, 0), o.hs == null ? '' : note('of kills'))}${T('Entry %', pct(o.entry, 0), o.oK + o.oD ? note(`${int(o.oK)} won, ${int(o.oD)} lost`) : '')}${T('W-L-A', '0-0-0')}</div>`;
     return `<div class="stats o-stats">
       ${T('K/D', kd(b.kd), `${int(b.kills)} K · ${int(b.deaths)} D`, kdClass(b.kd))}
       ${T('Win %', pct(b.wr), `${int(b.matches)} matches`, b.wr >= 0.55 ? 'win' : b.wr < 0.45 ? 'loss' : '')}
@@ -492,7 +493,7 @@
     const hs = m.headshots != null && m.kills ? Math.round(100 * m.headshots / m.kills) : null;
     const q = m.queue === 'other' ? esc(m.playlist || 'Match') : qShort(m.queue);
     const res = m.outcome === 'win' ? 'Win' : m.outcome === 'loss' ? 'Loss' : m.outcome === 'left' ? 'Abandoned' : 'Draw';
-    return `<a class="match ${m.outcome}" href="${href}" aria-label="${esc(m.map)}, ${res}, ${m.roundWins} to ${m.roundLosses}, ${m.kills} kills ${m.deaths} deaths"><span class="edge"></span>
+    return `<a class="match ${m.outcome}" href="${href}" aria-label="${esc(m.map)}, ${q}, ${esc(ago(m.endedAt))}, ${res}, ${m.roundWins} to ${m.roundLosses}, ${m.kills} kills ${m.deaths} deaths${m.rpDelta != null ? ', ' + signed(m.rpDelta) + ' RP' : ''}"><span class="edge"></span>
       <div><div class="mmap">${esc(m.map)}${m.outcome === 'left' ? ' <span class="tag">Abandoned</span>' : ''}</div><div class="muted xs">${q} · ${esc(ago(m.endedAt))}<span class="kda-s"> · ${m.kills}/${m.deaths}/${m.assists}</span></div></div>
       <div class="score tnum"><span class="${m.outcome === 'win' ? 'win' : ''}">${m.roundWins}</span><span class="muted"> : </span><span class="${m.outcome === 'loss' ? 'loss' : ''}">${m.roundLosses}</span></div>
       <div class="kd tnum"><b>${m.kills} / ${m.deaths} / ${m.assists}</b><div class="muted xs">${kd(mkd)} K/D${hs != null ? ` · ${hs}% HS` : ''}</div></div>
@@ -519,7 +520,7 @@
     body.innerHTML = `<div class="side-grid fade">
       <div class="stack">
         ${rankCard(b, queue)}
-        <a class="card o-other" href="#" id="otherQ" style="display:flex;gap:12px;align-items:center">${emblem(played(ob) ? ob.rank : null, 44)}<div><div class="label">${qName(oq)}</div><b>${played(ob) ? esc(ob.rank.name) + ` <span class="dim tnum">${int(ob.rp)} RP</span>` : 'Unranked'}</b></div><span class="more" style="margin-left:auto">Show ${icon('right')}</span></a>
+        <button type="button" class="card o-other" id="otherQ" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer">${emblem(played(ob) ? ob.rank : null, 44)}<div><div class="label">${qName(oq)}</div><b>${played(ob) ? esc(ob.rank.name) + ` <span class="dim tnum">${int(ob.rp)} RP</span>` : 'Unranked'}</b></div><span class="more" style="margin-left:auto">Show ${icon('right')}</span></button>
         ${life || pe ? `<section class="card o-life"><div class="card-h"><h2>Career</h2></div>
           ${pe ? `<div class="mini">${emblem(pe.b.peak, 40)}<div><div class="label">Peak ever</div><b>${esc(pe.b.peak.name)}</b> <span class="dim sm tnum">${int(pe.b.maxRp)} RP · ${esc(pe.code)} ${qShort(pe.q)}</span></div></div>` : ''}
           ${life ? `<div class="stats compact" style="margin-top:${pe ? 16 : 0}px"><div class="stat"><div class="k">Ranked K/D</div><div class="v tnum">${kd(life.kd)}</div></div><div class="stat"><div class="k">Matches</div><div class="v tnum">${int(life.matches)}</div></div><div class="stat"><div class="k">Seasons</div><div class="v tnum">${int(life.seasons)}</div></div></div>` : ''}
@@ -539,7 +540,7 @@
         <section class="card o-maps"><div class="card-h"><h2>Maps</h2><a class="more" href="${playerHref(p.platform, p.name, 'maps')}">All maps ${icon('right')}</a></div>${mapCallouts(s)}</section>
         <section class="card o-matches"><div class="card-h"><h2>Latest matches${inQ.length ? ' · ' + qShort(queue) : ''}</h2></div>${latest.map(m => matchRow(m, p)).join('') || '<div class="muted sm">No recent matches.</div>'}</section>
       </div></div>`;
-    $('#otherQ').onclick = ev => { ev.preventDefault(); store.set('queue', oq); playerPage(p.platform, p.name, 'overview'); };
+    $('#otherQ').onclick = async () => { store.set('queue', oq); await playerPage(p.platform, p.name, 'overview'); refocus(`#queueTabs [data-q="${oq}"]`); };
   }
   function mapCallouts(s) {
     if (!s.bestMaps.length && !s.worstMaps.length) return '<div class="muted sm">Not enough games on any map yet.</div>';
@@ -574,7 +575,7 @@
         <div class="filters" style="margin:0"><span class="label">Show operators with</span><div class="seg" id="opMin" role="group" aria-label="Minimum rounds">${[0, 10, 25, 50].map(n => `<button data-n="${n}" class="${opMin === n ? 'on' : ''}" aria-pressed="${opMin === n}">${n ? n + '+ rounds' : 'Any rounds'}</button>`).join('')}</div></div>
         ${side('atk', 'Attackers')}${side('def', 'Defenders')}</div>`;
       $$('th button', body).forEach(bt => bt.onclick = () => { const k = bt.dataset.k; opSort.dir = opSort.key === k ? -opSort.dir : -1; opSort.key = k; draw(); const again = $(`th button[data-k="${k}"]`, body); if (again) again.focus(); });
-      $$('#opMin button', body).forEach(bt => bt.onclick = () => { opMin = +bt.dataset.n; draw(); });
+      $$('#opMin button', body).forEach(bt => bt.onclick = () => { opMin = +bt.dataset.n; draw(); refocus(`#opMin [data-n="${opMin}"]`); });
     };
     draw();
   }
@@ -612,7 +613,7 @@
         <div class="stat"><div class="k">RP change</div><div class="v tnum ${rp >= 0 ? 'win' : 'loss'}">${hist.some(m => m.rpDelta != null) ? signed(rp) : '–'}</div></div></div>
       <div class="filters"><div class="seg" id="mFilter" role="group" aria-label="Show matches from">${kinds.map(([kk, lab]) => `<button data-f="${kk}" class="${matchFilter === kk ? 'on' : ''}" aria-pressed="${matchFilter === kk}">${lab}</button>`).join('')}</div><span class="muted xs">Last ${all.length} matches stats.cc has</span></div>
       ${hist.length ? groups.map(g => { const gw = g.list.filter(m => m.outcome === 'win').length, gl = g.list.filter(m => m.outcome === 'loss').length, gr = g.list.filter(m => m.rpDelta != null).reduce((x, m) => x + m.rpDelta, 0); return `<h2 class="day"><span>${esc(g.lab)}</span><span>${gw}W ${gl}L${gr ? ` · <span class="${gr > 0 ? 'win' : 'loss'}">${signed(gr)} RP</span>` : ''}</span></h2>${g.list.map(m => matchRow(m, p)).join('')}`; }).join('') : '<div class="empty" style="padding:40px 0"><p>No matches in this playlist among the recent ones.</p></div>'}</div>`;
-    $$('#mFilter button', body).forEach(bt => bt.onclick = () => { matchFilter = bt.dataset.f; matchesTab(body, p); });
+    $$('#mFilter button', body).forEach(bt => bt.onclick = async () => { matchFilter = bt.dataset.f; await matchesTab(body, p); refocus(`#mFilter [data-f="${matchFilter}"]`); });
   }
 
   // Seasons tab
@@ -652,7 +653,7 @@
     body.innerHTML = `<section class="card fade"><div class="card-h"><h2>Opponents faced most · ${qShort(queue)}</h2><span class="muted xs">Enemies only</span></div>
       ${list.length ? tbl('Opponents', `<table class="t"><thead><tr><th>Player</th><th class="r">Times faced</th><th class="r" title="RP ${esc(p.name)} won or lost in matches against them">RP against them</th><th class="r">Last faced</th></tr></thead><tbody>
       ${list.sort((a, b) => b.count - a.count).map(e => `<tr><td><a class="name-cell pl" href="${playerHref(e.platform || p.platform, e.name)}">${avatar(e, 'sm')}${esc(e.name)}</a></td><td class="r tnum"><b>${e.count}</b></td><td class="r tnum ${e.rpDelta > 0 ? 'win' : e.rpDelta < 0 ? 'loss' : ''}">${e.rpDelta == null ? '–' : signed(e.rpDelta)}</td><td class="r dim">${esc(ago(e.last))}</td></tr>`).join('')}
-      </tbody></table>`) : '<div class="muted sm">No repeat opponents yet.</div>'}</section>`;
+      </tbody></table>`, false) : '<div class="muted sm">No repeat opponents yet.</div>'}</section>`;
   }
 
   // ---------- Match page ----------
@@ -742,28 +743,28 @@
     const chips = `<div class="bp-team" style="margin-bottom:16px">${looked.map(x => x.err ? `<span class="chip"><span class="avatar sm" aria-hidden="true">${esc(initials(x.name))}</span>${esc(x.name)} <span class="loss xs">${esc(x.err)}</span></span>` : `<a class="chip" href="${playerHref(x.plat, x.name)}">${emblem(x.rank, 26)}${esc(x.name)} <span class="muted xs">${esc(x.rank ? x.rank.name : 'Unranked')}</span></a>`).join('')}</div>`;
     if (!ok.length) { out.innerHTML = chips + '<section class="card"><div class="dim">None of these players has operator stats to plan from. Check the names and the platform.</div></section>'; return; }
     const plan = BANS.plan(ok, first);
-    const pickBox = (n, label, cls) => n ? `<div class="ban-pick" title="${esc(n.why)}"><span class="when ${cls}">${label}</span>${opBadge({ name: n.op, side: n.side })}<b>${esc(n.op)}</b><p>${esc(n.why)}</p></div>` : `<div class="ban-pick"><span class="when ${cls}">${label}</span><p style="margin:0">No more operators they play often. Ban what hurt you last round.</p></div>`;
+    const pickBox = (n, label, cls, tg) => n ? `<div class="ban-pick">${label ? `<span class="when ${cls}">${label}</span>` : ''}${opBadge({ name: n.op, side: n.side })}<b>${esc(n.op)} <span class="tag ${n.strong ? '' : 'amber'}">${esc(tg || n.tag)}</span></b><p>${esc(n.stat)}</p></div>` : `<div class="ban-pick"><span class="when ${cls}">${label}</span><p style="margin:0">No more operators they play often. Ban what hurt you last round.</p></div>`;
     const same = (a, b) => a && b && a.op === b.op;
-    const pair = (w, l, lw, ll) => same(w, l) ? pickBox(w, 'Either way', 'both') : pickBox(w, lw, 'win') + pickBox(l, ll, 'loss');
+    const pair = (w, l, lw, ll) => same(w, l) ? pickBox(w, 'Either way', 'both', w.strong ? 'Next ban' : null) : pickBox(w, lw, 'win') + pickBox(l, ll, 'loss');
     // Round 3: show each different ban once, with every path that leads to it.
     const r3boxes = r3 => {
       const paths = [['ww', 'Won both', 'win'], ['wl', 'Won, then lost', 'loss'], ['lw', 'Lost, then won', 'win'], ['ll', 'Lost both', 'loss']];
       const groups = [];
       for (const [k, lab, cls] of paths) { const n = r3[k]; const g = n && groups.find(x => x.n && x.n.op === n.op); if (g) { g.labs.push(lab); g.cls = g.cls === cls ? cls : 'both'; } else groups.push({ n, labs: [lab], cls }); }
-      return groups.map(g => pickBox(g.n, g.labs.length === 4 ? 'Any result' : g.labs.join(' · '), g.cls)).join('');
+      return groups.map(g => pickBox(g.n, g.labs.length === 4 ? 'Any result' : g.labs.join(' · '), g.cls, g.labs.length > 1 && g.n && g.n.strong ? 'Next ban' : null)).join('');
     };
     const halfCard = (h, i) => {
       const youDef = h.you === 'def';
       const head = `<div class="card-h"><h2 class="half-h"><span class="dot" style="background:var(--${youDef ? 'def' : 'atk'})"></span>${i ? 'After the swap' : 'First half'} · You ${youDef ? 'defend' : 'attack'}</h2><span class="muted xs">Ban ${youDef ? 'an attacker' : 'a defender'} each round</span></div>`;
       if (h.empty) return `<section class="card">${head}<div class="muted sm">Not enough ${youDef ? 'attack' : 'defense'} rounds from these players to plan from.</div></section>`;
       return `<section class="card">${head}
-        <div class="round"><div class="rn">Round ${i ? 4 : 1}<small>First ban</small></div><div class="branches">${pickBox(h.r1, 'Ban first', 'first')}</div></div>
+        <div class="round"><div class="rn">Round ${i ? 4 : 1}<small>Opening ban</small></div><div class="branches">${pickBox(h.r1, '', 'first')}</div></div>
         <div class="round"><div class="rn">Round ${i ? 5 : 2}<small>${esc(h.r1.op)} stays banned</small></div><div class="branches">${pair(h.r2.win, h.r2.loss, 'If you won', 'If you lost')}</div></div>
         <div class="round"><div class="rn">Round ${i ? 6 : 3}<small>Both bans stay</small></div><div class="branches">${r3boxes(h.r3)}</div></div>
       </section>`;
     };
     out.innerHTML = chips + `<div class="grid">${plan.map(halfCard).join('')}</div>
-      <p class="muted xs" style="margin-top:14px">After a win the plan takes away what they will likely switch to; after a loss it takes away their most dangerous pick still open. If one operator clearly won them the last round, ban that instead. Bans reset when the teams swap sides. In overtime, ban the operator that did the most damage to you in regulation. Built from each player's ${qShort(queue)} operator stats this season, the same on every map.</p>`;
+      <p class="muted xs" style="margin-top:14px">After a win the plan takes away what they will likely switch to; after a loss it takes away their most dangerous pick still open. Best left means nothing they do better on than usual is still open. If one operator clearly won them the last round, ban that instead. Bans reset when the teams swap sides. In overtime, ban the operator that did the most damage to you in regulation. Built from each player's ${qShort(queue)} operator stats this season, the same on every map.</p>`;
   }
 
   // ---------- Router ----------
@@ -782,7 +783,7 @@
   }
   let first = true;
   async function route() {
-    $$('.pop').forEach(x => x.remove()); [view, $('.top'), $('.foot')].forEach(el => el && (el.inert = false));
+    $$('.pop').forEach(x => x.remove()); [$('.skip'), view, $('.top'), $('.foot')].forEach(el => el && (el.inert = false));
     const sw = $('#staleWrap'); if (sw) sw.remove();
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, qs] = raw.split('?');
@@ -803,6 +804,7 @@
     setNav(''); document.title = 'Page not found · Topfrag';
     view.innerHTML = '<div class="empty"><h1 class="big">Page not found</h1><p>That page doesn\'t exist.</p><a class="btn" href="#/">Search a player</a></div>';
   }
+  $('.skip').onclick = ev => { ev.preventDefault(); view.focus(); };
   $('#btnApp').href = '#/app';
   const fr = $('#footRepo'); if (fr && C.REPO_URL) fr.href = C.REPO_URL;
   window.addEventListener('hashchange', route);

@@ -201,6 +201,7 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 .tbl-wrap { overflow-x: auto; margin: 0 -20px -20px; padding: 0 10px 10px; }
 .tbl-wrap:focus-visible { outline-offset: -2px; }
 .scroll-hint { display: none; }
+#view:focus-visible, main:focus-visible { outline: none; }
 
 .map-row { display: grid; grid-template-columns: minmax(0, 170px) 1fr 54px 70px 64px; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .map-row:last-child { border-bottom: 0; }
@@ -287,6 +288,7 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 .ban-pick b { font: 700 18px var(--head); }
 .ban-pick p { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; color: var(--text2); }
 .ban-pick .when.both { color: var(--text); }
+.ban-pick b .tag { font: 600 11px var(--body); letter-spacing: .02em; vertical-align: 3px; margin-left: 6px; }
 .half-h { display: flex; align-items: center; gap: 10px; }
 .half-h .dot { width: 10px; height: 10px; border-radius: 2px; }
 
@@ -367,7 +369,7 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 @media (max-width: 760px) {
   .stats.s4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wrap { padding: 0 14px; }
-  .top { position: static; }
+  .top { position: relative; z-index: 40; }
   .top .wrap { flex-wrap: wrap; height: auto; gap: 8px 12px; padding-top: 10px; }
   .brand span { font-size: 21px; } .brand img { width: 30px; height: 30px; }
   .btn-app { display: none; }

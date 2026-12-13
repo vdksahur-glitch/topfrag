@@ -22,12 +22,14 @@
       const total = ops.reduce((a, o) => a + o.rounds, 0);
       if (!total) continue;
       const b = p.board && p.board.played ? p.board : null;
-      const pkd = b ? Math.max(0.5, TF.kdAdj(b.kills, b.deaths)) : 1;
+      // Their usual K/D: the ranked board, or for a player with no board, all of their operators together.
+      const allK = (p.ops || []).reduce((a, o) => a + o.kills, 0), allD = (p.ops || []).reduce((a, o) => a + o.deaths, 0);
+      const pkd = Math.max(0.5, b ? TF.kdAdj(b.kills, b.deaths) : allK + allD ? TF.kdAdj(allK, allD) : 1);
       const weight = 0.5 + (p.threat == null ? 40 : p.threat) / 100;
       for (const o of ops) {
         const key = TF.fold(o.name);
-        if (o.rounds < 5 || SKIP.has(key)) continue;
         const share = o.rounds / total;
+        if (o.rounds < 10 || share < 0.04 || SKIP.has(key)) continue;
         const okd = (o.kills + 10 * pkd) / (o.deaths + 10);
         const perf = clamp(okd / pkd, 0.6, 1.6);
         const wf = o.winPct == null ? 1 : 0.8 + 0.4 * clamp(o.winPct / 100, 0, 1);
@@ -35,29 +37,30 @@
         e.use += share * perf * weight;
         e.danger += Math.sqrt(share) * Math.pow(perf, 1.5) * wf * weight;
         e.w += share; e.pw += share * perf;
-        e.by.push({ player: p.name, share, kd: okd, perf, rounds: o.rounds });
+        e.by.push({ player: p.name, share, kd: o.deaths ? o.kills / o.deaths : o.kills, perf, rounds: o.rounds });
       }
     }
     return Object.values(by).map(e => { e.perf = e.w ? e.pw / e.w : 1; e.by.sort((a, b) => b.share - a.share); delete e.w; delete e.pw; return e; });
   }
 
-  function why(e, mode) {
+  const strong = e => e.perf >= 0.97;
+  // The facts behind a pick, and a short label for why it is the pick.
+  function stat(e) {
     const top = e.by[0];
     const who = top ? `${top.player} plays it ${Math.round(top.share * 100)}% of ${e.side === 'atk' ? 'attack' : 'defense'} rounds with a ${top.kd.toFixed(2)} K/D` : '';
     const more = e.by.length > 1 ? `, and ${e.by.length - 1} more of them play it too` : '';
-    const strong = e.perf >= 1;
-    const lead = !strong ? 'Their most-played pick left, though they do no better on it than usual'
-      : mode === 'win' ? 'What they will likely switch to: played a lot and played well'
-      : mode === 'loss' ? 'Their most dangerous pick still open'
-      : 'Their biggest threat on this side';
-    return `${lead}. ${who}${more}.`;
+    return `${who}${more}.`;
+  }
+  function tag(e, mode) {
+    if (!strong(e)) return 'Best left';
+    return mode === 'win' ? 'Likely switch' : mode === 'loss' ? 'Most dangerous left' : 'Top threat';
   }
   // Prefer operators they do at least as well on as usual; fall back to the rest only when none are left.
   function pick(list, banned, key) {
     const open = list.filter(e => !banned.includes(e.op)).sort((a, b) => b[key] - a[key]);
-    return open.find(e => e.perf >= 0.97) || open[0] || null;
+    return open.find(strong) || open[0] || null;
   }
-  const node = (e, mode) => e ? { op: e.op, side: e.side, why: why(e, mode), players: e.by.map(b => b.player) } : null;
+  const node = (e, mode) => e ? { op: e.op, side: e.side, tag: tag(e, mode), stat: stat(e), strong: strong(e), players: e.by.map(b => b.player) } : null;
 
   // One half (three rounds before the swap). side is the side the ENEMY plays: 'atk' when you defend.
   function half(enemies, side) {
