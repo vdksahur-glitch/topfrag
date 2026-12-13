@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topfrag: Rainbow Six Siege player stats</title>
+<meta name="description" content="Look up any Rainbow Six Siege player: rank, K/D, win rate, operators, maps, seasons and recent matches. Free, fast and clean.">
+<meta name="theme-color" content="#07080C">
+<meta property="og:title" content="Topfrag: Rainbow Six Siege player stats">
+<meta property="og:description" content="Rank, K/D, operators, maps and match history for any Siege player.">
+<meta property="og:image" content="img/icon.png">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="preload" href="fonts/barlow-semi-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#/" aria-label="Topfrag home"><img src="img/logo.svg" alt=""><span>TOP<b>FRAG</b></span></a>
+    <nav class="nav" id="nav">
+      <a href="#/" data-nav="home">Search</a>
+      <a href="#/leaderboard" data-nav="leaderboard">Leaderboards</a>
+      <a href="#/app" data-nav="app">Overlay app</a>
+    </nav>
+    <form class="search" id="topSearch" autocomplete="off" role="search" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input name="q" placeholder="Search a player" maxlength="200" spellcheck="false" aria-label="Player name">
+      <select name="plat" aria-label="Platform"><option value="pc">PC</option><option value="psn">PS</option><option value="xbl">Xbox</option></select>
+    </form>
+    <a class="btn sm btn-app" id="btnApp" href="#/app">Get the app</a>
+  </div>
+</header>
+
+<main id="view" class="wrap"></main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#/" style="padding:0;margin-bottom:12px"><img src="img/logo.svg" alt=""><span>TOP<b>FRAG</b></span></a>
+      <p class="dim sm" style="max-width:380px;margin:0 0 12px">Free Rainbow Six Siege stats and a lobby scouting overlay that never touches the game.</p>
+      <div class="powered">Stats powered by <a href="https://stats.cc" target="_blank" rel="noopener">stats.cc</a></div>
+    </div>
+    <div>
+      <h4>Siege</h4>
+      <a href="#/">Player search</a>
+      <a href="#/leaderboard/solo/pc">Solo/Duo leaderboard</a>
+      <a href="#/leaderboard/flex/pc">Flex leaderboard</a>
+    </div>
+    <div>
+      <h4>Topfrag</h4>
+      <a href="#/app">Desktop overlay</a>
+      <a id="footRepo" href="https://github.com/vdksahur-glitch/topfrag" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="legal">Topfrag is a fan-made project. It is not affiliated with or endorsed by Ubisoft or stats.cc. Rainbow Six Siege is a trademark of Ubisoft Entertainment. Player stats come from the stats.cc API.</div>
+  </div>
+</footer>
+
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
