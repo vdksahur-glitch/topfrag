@@ -254,17 +254,67 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 }
 @media (max-width: 760px) {
   .wrap { padding: 0 14px; }
-  .nav, .btn-app { display: none; }
-  .top .search { width: auto; flex: 1; }
-  .top .search select { display: none; }
-  .home-grid, .g2, .g3, .roster, .features, .podium { grid-template-columns: 1fr; }
+  /* Header: logo and search on the first row, the menu as a scrolling row under it */
+  .top .wrap { flex-wrap: wrap; height: auto; gap: 8px 12px; padding-top: 10px; }
+  .brand span { font-size: 21px; } .brand img { width: 30px; height: 30px; }
+  .btn-app { display: none; }
+  .nav { order: 3; width: calc(100% + 28px); margin: 0 -14px; padding: 0 10px 8px; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { padding: 6px 11px; font-size: 13.5px; white-space: nowrap; }
+  .top .search { width: auto; flex: 1; min-width: 0; padding: 3px; }
+  .top .search input { padding: 6px 4px; }
+  .top .search select { padding: 4px 4px; font-size: 13px; }
+  .hero { padding: 40px 0 28px; }
+  .hero .kicker { font-size: 12px; }
+  .hero p { font-size: 15.5px; margin: 14px auto 22px; }
+  .search.big { flex-wrap: wrap; gap: 6px; }
+  .search.big svg { display: none; }
+  .search.big input { flex: 1 1 100%; font-size: 16px; padding: 10px 8px; }
+  .search.big select { flex: 1; }
+  .search.big .btn { flex: 1; justify-content: center; }
+  .home-grid, .g2, .g3, .roster, .features { grid-template-columns: 1fr; }
+  .top-list .row { grid-template-columns: 22px 30px minmax(0, 1fr) auto auto; gap: 8px; }
   .ops-top { grid-template-columns: 1fr; }
-  .p-name { font-size: 30px; }
-  .p-actions { margin-left: 0; }
-  .map-row { grid-template-columns: 110px 1fr 58px; } .map-row .mx { display: none; }
-  .match { grid-template-columns: 6px 1fr auto; } .match .kd { display: none; }
+  .p-head { padding: 20px 0 12px; }
+  .p-banner { gap: 14px; }
+  .avatar { width: 64px; height: 64px; border-radius: 18px; font-size: 24px; }
+  .p-name { font-size: 28px; }
+  .p-actions { margin-left: 0; width: 100%; }
+  .p-nav { margin: 16px 0 14px; }
+  .p-nav .tabs { width: 100%; }
+  .card { padding: 14px; }
+  .tbl-wrap { margin: 0 -14px -14px; }
+  .stats { gap: 8px; }
+  .stat { padding: 10px 12px; }
+  .stat .v { font-size: 22px; }
+  .rank-name { font-size: 23px; }
+  .map-row { grid-template-columns: 100px 1fr 52px; gap: 10px; } .map-row .mx { display: none; }
+  .match { grid-template-columns: 6px minmax(0, 1fr) auto auto; gap: 10px; padding-right: 10px; } .match .kd { display: none; }
+  .match .mmap { font-size: 16px; }
   .season-row { grid-template-columns: 1fr; }
-  .foot .wrap { grid-template-columns: 1fr; }
-  .hero { padding: 52px 0 36px; }
-  .search.big select { display: none; }
+  .scoreboard .sc { font-size: 48px; }
+  .lb-head { padding: 22px 0 14px; } .lb-head h1 { font-size: 32px; }
+  .podium { gap: 8px; }
+  .podium .card { padding: 14px 6px; }
+  .podium .avatar { width: 44px; height: 44px; border-radius: 13px; font-size: 16px; }
+  .podium .nm { font-size: 16px; }
+  .podium .card > * { max-width: 100%; }
+  .promo { padding: 20px; } .promo h3 { font-size: 26px; }
+  .mock { transform: none; }
+  .foot .wrap { grid-template-columns: 1fr 1fr; gap: 20px; }
+  .foot .wrap > div:first-child { grid-column: 1 / -1; }
+  /* The cheater popup becomes a sheet along the bottom of the screen */
+  .pop { left: 10px !important; right: 10px; top: auto !important; bottom: 10px; width: auto; max-width: none; max-height: 75vh; overflow-y: auto; }
+  .empty { padding: 48px 10px; } .empty .big { font-size: 26px; }
 }
+@media (max-width: 400px) {
+  .top .search select { display: none; }
+  .podium .nm { font-size: 14px; }
+  .stat .v { font-size: 20px; }
+  .top-list .row .sm { display: none; }
+  .top-list .row { grid-template-columns: 22px 30px minmax(0, 1fr) auto; }
+}
+.pop { max-height: calc(100vh - 24px); overflow-y: auto; }
+.top-list .row > *, .pl-row > * { min-width: 0; }
+.top-list .row b, .pl-row b, .podium .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.pl-row { grid-template-columns: 34px minmax(0, 1fr) auto auto; }

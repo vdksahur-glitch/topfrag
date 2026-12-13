@@ -9,7 +9,9 @@
   class Problem extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 
   const live = () => !!(C.API_BASE && /^https:\/\//.test(C.API_BASE));
-  const root = () => C.API_BASE.replace(/\/+$/, '') + (C.API_PREFIX == null ? '/siege/v2' : C.API_PREFIX);
+  const prefix = () => (C.API_PREFIX == null ? '/siege/v2' : C.API_PREFIX);
+  // Takes the server address as written in config.js, with or without a trailing slash or the /siege/v2 part.
+  const root = () => { let b = String(C.API_BASE).trim().replace(/\/+$/, ''); const pre = prefix().replace(/\/+$/, ''); if (pre && b.endsWith(pre)) b = b.slice(0, -pre.length); return b + pre; };
 
   // ---------- small session cache ----------
   const mem = new Map();
@@ -22,8 +24,9 @@
     } catch (e) { /* storage off */ }
     return undefined;
   }
-  function cacheSet(k, v, ttl) {
+  function cacheSet(k, v, ttl, staleAt) {
     const o = { v, until: Date.now() + ttl };
+    if (staleAt) o.staleAt = staleAt;
     mem.set(k, o);
     try { sessionStorage.setItem('tf:' + k, JSON.stringify(o)); } catch (e) { /* full or off */ }
   }
@@ -32,10 +35,11 @@
     try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith('tf:' + prefix)) sessionStorage.removeItem(k); } } catch (e) { /* off */ }
   }
 
+  function staleNote(age) { try { window.dispatchEvent(new CustomEvent('tf:stale', { detail: { age } })); } catch (e) { /* old browser */ } }
   const inflight = new Map();
   async function get(path, ttl, opts) {
     const key = path;
-    if (ttl && !(opts && opts.fresh)) { const c = cacheGet(key); if (c !== undefined) return c; }
+    if (ttl && !(opts && opts.fresh)) { const c = cacheGet(key); if (c !== undefined) { const h = mem.get(key); if (h && h.staleAt) staleNote((Date.now() - h.staleAt) / 1000); return c; } }
     if (inflight.has(key)) return inflight.get(key);
     const job = (async () => {
       let r;
@@ -55,8 +59,14 @@
         if (r.status === 502) throw new Problem('offline', 'stats.cc can\'t be reached right now. Try again shortly.');
         throw new Problem('server', 'The stats service had a problem (' + r.status + '). Try again shortly.');
       }
+      let staleAt = 0;
+      if (r.headers.get('x-topfrag-cache') === 'stale') {
+        const age = +r.headers.get('x-topfrag-age') || 0;
+        staleAt = Date.now() - age * 1000; staleNote(age);
+      }
       let body; try { body = await r.json(); } catch (e) { throw new Problem('server', 'The stats service sent an answer Topfrag couldn\'t read.'); }
-      if (ttl) cacheSet(key, body, ttl);
+      // A saved copy is only kept for a minute here, so the next visit asks for fresh numbers again.
+      if (ttl) cacheSet(key, body, staleAt ? Math.min(ttl, 60000) : ttl, staleAt);
       return body;
     })();
     inflight.set(key, job);
@@ -67,6 +77,9 @@
 
   // ---------- platform ----------
   const PLATS = { pc: 'PC', psn: 'PlayStation', xbl: 'Xbox' };
+  // Ubisoft names follow Ubisoft's rules; PSN IDs and Xbox gamertags are looser (gamertags can have spaces).
+  const CONSOLE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._\- ]{1,31}$/;
+  function validName(name, plat) { return plat === 'pc' ? TF.NAME_RE.test(name) : CONSOLE_NAME_RE.test(name) && !/ {2}/.test(name); }
   function platKey(p) { p = String(p || '').toLowerCase(); if (/^(pc|uplay|ubi)/.test(p)) return 'pc'; if (/ps|play/.test(p)) return 'psn'; if (/xb|xbox/.test(p)) return 'xbl'; return 'pc'; }
   async function platSlug(p) {
     p = platKey(p); if (p === 'pc') return 'pc';
@@ -143,8 +156,10 @@
   // A whole player for the player page. queue data (operators and maps) loads on demand with queueData().
   async function player(platform, name, opts) {
     name = String(name || '').trim();
-    if (!TF.NAME_RE.test(name)) throw new Problem('bad_name', 'That isn\'t a valid Ubisoft name. Names are 3 to 15 letters, numbers, dots, dashes or underscores, starting with a letter.');
     const plat = platKey(platform);
+    if (!validName(name, plat)) throw new Problem('bad_name', plat === 'pc'
+      ? 'That isn\'t a valid Ubisoft name. Names are 3 to 15 letters, numbers, dots, dashes or underscores, starting with a letter.'
+      : 'That isn\'t a valid ' + PLATS[plat] + ' name. Check the spelling and try again.');
     if (!live()) {
       await wait(250 + Math.random() * 250);
       const p = Sample.player(name, plat === 'pc' ? 'uplay' : plat);
@@ -270,5 +285,5 @@
     return C.STATSCC_HOME || 'https://stats.cc';
   }
 
-  window.TFApi = { live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, PLATS, Problem };
+  window.TFApi = { live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
 })();

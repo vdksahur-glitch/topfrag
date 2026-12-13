@@ -34,6 +34,14 @@ Topfrag only shows public player stats, with data from stats.cc. It does not ask
 
 Topfrag is in active development for Windows. A free version comes first, and features will be added over time.
 
+## Website
+
+The Topfrag website lives in the `docs` folder: search any Siege player and see their rank, K/D, operators, maps, seasons and recent matches, plus leaderboards.
+
+- **Put it online:** in this repository's Settings, open Pages, pick "Deploy from a branch", choose `main` and `/docs`, and save.
+- **Live stats:** once the Topfrag stats server is running, put its address in `API_BASE` in `docs/js/config.js`. Until then the site shows made-up preview players.
+- **No keys in the site:** the stats.cc key stays on the stats server. Nothing in `docs` holds a key.
+
 ## Disclaimer
 
 Topfrag is a fan-made project. It is not affiliated with or endorsed by Ubisoft. Rainbow Six Siege is a trademark of Ubisoft Entertainment.

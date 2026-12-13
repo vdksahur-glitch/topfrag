@@ -102,7 +102,7 @@
   }
 
   // ---------- search (header and home) ----------
-  function parseQuery(q) {
+  function parseQuery(q, plat) {
     q = String(q || '').trim();
     if (/[\/]/.test(q)) {
       try {
@@ -111,10 +111,11 @@
         if (hit) return hit;
       } catch (e) { /* plain text */ }
     }
-    return q.replace(/\s+/g, '');
+    // Ubisoft names have no spaces; Xbox gamertags can.
+    return API.platKey(plat) === 'pc' ? q.replace(/\s+/g, '') : q.replace(/\s+/g, ' ');
   }
   function goPlayer(name, plat) {
-    name = parseQuery(name);
+    name = parseQuery(name, plat);
     if (!name) return;
     location.hash = playerHref(plat || 'pc', name);
   }
@@ -168,7 +169,7 @@
         <p>Look up any Rainbow Six Siege player: rank, K/D, win rate, mains, best maps, seasons and recent matches.</p>
         <form class="search big" id="heroSearch" autocomplete="off" role="search">
           ${SEARCH_ICON}
-          <input name="q" placeholder="Ubisoft name, PSN or Xbox gamertag" maxlength="200" spellcheck="false" aria-label="Player name" autofocus>
+          <input name="q" placeholder="Ubisoft name, PSN or Xbox gamertag" maxlength="200" spellcheck="false" aria-label="Player name">
           <select name="plat" aria-label="Platform"><option value="pc">PC</option><option value="psn">PlayStation</option><option value="xbl">Xbox</option></select>
           <button class="btn" type="submit">Search</button>
         </form>
@@ -186,6 +187,8 @@
         <div class="card feature"><div class="ico">◎</div><h3>Maps and seasons</h3><p>Strongest and weakest maps, plus every past season's rank side by side.</p></div>
       </div>`;
     wireSearch($('#heroSearch'));
+    // Focus the search on computers only; on phones it would pop the keyboard over the page.
+    if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) { const hi = $('#heroSearch input'); if (hi) hi.focus({ preventScroll: true }); }
     const fill = async (id, plat) => {
       const el = $('#' + id);
       try {
@@ -244,6 +247,7 @@
     try { lb = await API.leaderboard(queue, plat, page); } catch (e) { body.innerHTML = errorBox(e, true); $('[data-retry]', body).onclick = () => leaderboard(queue, plat, page); return; }
     const href = r => playerHref(r.platform || (plat === 'console' ? 'psn' : 'pc'), r.name);
     const podium = page === 1 ? `<div class="podium fade">${lb.rows.slice(0, 3).map(r => `<a class="card p${r.pos}" ${r.hidden ? '' : `href="${href(r)}"`}>${avatar(r)}<div class="pos p${r.pos}" style="font-size:13px">#${r.pos}</div><div class="nm">${esc(r.name)}</div><div class="row" style="display:flex;justify-content:center;gap:8px;align-items:center;margin-top:8px">${emblem(r.rank, 28)}<b class="tnum">${int(r.rp)} RP</b></div><div class="dim sm" style="margin-top:6px">${kd(r.kd)} K/D · ${pct(r.wr)} WR</div></a>`).join('')}</div>` : '';
+    if (!lb.rows.length) { body.innerHTML = `<div class="card empty fade"><div class="big">No players yet</div><p>${page > 1 ? 'This board doesn\'t have that many pages.' : 'Nobody is on this board yet this season.'}</p>${page > 1 ? `<a class="btn-ghost" href="${L(queue, plat, 1)}">Back to page 1</a>` : ''}</div>`; return; }
     const delta = d => d == null || d === 0 ? '<span class="muted">–</span>' : `<span class="${d > 0 ? 'delta-up' : 'delta-down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>`;
     body.innerHTML = podium + `<div class="card fade"><div class="tbl-wrap" style="margin-top:-8px"><table class="t"><thead><tr><th></th><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r">K/D</th><th class="r">Win rate</th><th class="r">Matches</th><th></th></tr></thead><tbody>
       ${lb.rows.map(r => `<tr><td class="xs tnum">${delta(r.delta)}</td><td><span class="pos p${r.pos}">${r.pos}</span></td>
@@ -268,7 +272,7 @@
       P = { key, p: null, hist: null, err: null };
       view.innerHTML = `<div class="p-head"><div class="p-banner">${skel(84, '84px')}<div style="flex:1">${skel(38, '280px')}<div style="height:10px"></div>${skel(22, '200px')}</div></div></div>${skel(48)}<div style="height:16px"></div><div class="side-grid">${skel(360)}${skel(360)}</div>`;
       try { P.p = await API.player(plat, name); }
-      catch (e) { if (P.key === key) { document.title = 'Player not found · Topfrag'; view.innerHTML = errorBox(e, e.code !== 'not_found' && e.code !== 'bad_name'); const b = $('[data-retry]'); if (b) b.onclick = () => { P = null; playerPage(plat, name, tab); }; } return; }
+      catch (e) { if (P.key === key) { document.title = (e.code === 'not_found' || e.code === 'bad_name' ? 'Player not found' : 'Player') + ' · Topfrag'; view.innerHTML = errorBox(e, e.code !== 'not_found' && e.code !== 'bad_name'); const b = $('[data-retry]'); if (b) b.onclick = () => { P = null; playerPage(plat, name, tab); }; } return; }
       if (P.key !== key) return;
       remember(P.p.name || name, plat);
     }
@@ -526,12 +530,22 @@
   }
 
   // ---------- Router ----------
+  // A saved copy shown because stats.cc is busy or down: say how old it is, never pass it off as current.
+  window.addEventListener('tf:stale', ev => {
+    const age = (ev.detail && ev.detail.age) || 0;
+    const when = age < 90 ? 'a minute' : age < 5400 ? Math.round(age / 60) + ' minutes' : Math.round(age / 3600) + ' hours';
+    let n = $('#staleNote');
+    if (!n) { const w = document.createElement('div'); w.className = 'wrap'; w.id = 'staleWrap'; w.innerHTML = '<div class="notice" id="staleNote"></div>'; view.before(w); n = $('#staleNote'); n._age = 0; }
+    if (age < n._age) return;
+    n._age = age; n.innerHTML = '<b>Saved copy.</b> stats.cc is busy right now, so some numbers here are from about ' + when + ' ago.';
+  });
   function setNav(which) {
     $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === which));
     const ts = $('#topSearch'); ts.hidden = which === 'home'; wireSearch(ts);
   }
   async function route() {
     $$('.pop').forEach(x => x.remove());
+    const sw = $('#staleWrap'); if (sw) sw.remove();
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, qs] = raw.split('?');
     const parts = path.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });

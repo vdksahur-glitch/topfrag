@@ -1,6 +1,9 @@
 /* Topfrag website settings. Change these, then push; GitHub Pages updates the live site. */
 window.TOPFRAG_SITE = {
-  // Address of the Topfrag key server (it holds the stats.cc key, so the key never reaches the browser).
+  // Address of the Topfrag stats server, which holds the stats.cc key so the key never reaches the browser.
+  // Paste the address Cloudflare shows after the server is deployed, for example
+  //   API_BASE: 'https://topfrag-api.yourname.workers.dev',
+  // This is the only line to change. Never put an API key in this file: everyone can read it.
   // Empty: the site runs on made-up sample players, marked "Preview".
   API_BASE: '',
   // Path in front of every stats.cc-style route on the key server.
