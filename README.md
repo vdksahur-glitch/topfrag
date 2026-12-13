@@ -15,13 +15,20 @@ Topfrag is a stat tracker for Rainbow Six Siege players. It is in development.
 - **Topfrag AI:** a written game plan for the lobby, and a chat that answers Siege questions using the scouted stats.
 - **Hold Tab to scan:** hold Tab in game and Topfrag reads the scoreboard names from a screenshot.
 - **In-game overlay:** a small panel on top of the game with ban picks and the enemy team. It is a normal window that never touches the game, so it can't get you banned.
+- **Possible cheater flag:** a red C beside a player whose stats sit far past even the best players over enough games, such as an 80%+ headshot rate over 50+ games, or a 2.0+ K/D with a very high headshot rate or on a low-level account. Hover or click it to see the numbers next to the top players' numbers and the player's rank history. It always says "unusual stats, not proof", it is worked out on your own PC, and it is never posted or shared.
+- **Banned marker:** players banned for cheating are marked on their card and in the overlay.
+- **Refresh a player:** ask for a player's newest stats with one click when their numbers look out of date.
+- **Fixes misread names:** when a scanned name doesn't exist, Topfrag looks for the real name that differs only by letters the scan mixes up, like 0 and O.
+- **Works on any screen size:** the scan reads scoreboards at 720p, 1080p, 1440p, 4K and ultrawide.
+- **Saved stats when offline:** players you looked up before still show if the stats service is down, marked with when they were saved.
+- **Your keys stay on your PC:** stats API keys are saved encrypted with your Windows account and only sent to their own stats service.
 - **Streamer mode respected:** players who hide their name or profile show as hidden. Topfrag never tries to unmask them.
 - **My matches:** log your games to see your own map record and what gets banned against you.
 - **Free and Pro:** free with ads, or Pro with no ads. A Support Topfrag button helps fund new features.
 
 ## Data
 
-Topfrag only shows public player stats. It does not ask for game account logins or passwords.
+Topfrag only shows public player stats, with data from stats.cc. It does not ask for game account logins or passwords, and it never reads or changes the game.
 
 ## Status
 
