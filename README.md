@@ -15,14 +15,18 @@ Topfrag is a stat tracker for Rainbow Six Siege players. It is in development.
 - **Topfrag AI:** a written game plan for the lobby, and a chat that answers Siege questions using the scouted stats.
 - **Hold Tab to scan:** hold Tab in game and Topfrag reads the scoreboard names from a screenshot.
 - **In-game overlay:** a small panel on top of the game with ban picks and the enemy team. It is a normal window that never touches the game, so it can't get you banned.
-- **Possible cheater flag:** a red C beside a player whose stats sit far past even the best players over enough games, such as an 80%+ headshot rate over 50+ games, or a 2.0+ K/D with a very high headshot rate or on a low-level account. Hover or click it to see the numbers next to the top players' numbers and the player's rank history. It always says "unusual stats, not proof", it is worked out on your own PC, and it is never posted or shared.
+- **Possible cheater flag:** a C beside a player whose stats look unusual over enough games: a K/D above 1.5 over 50+ games, a 70%+ headshot rate over 200+ kills, numbers past the best players on the leaderboard, or recent games with 7+ kills and 90%+ headshots. A level under 200 adds weight. One sign shows an amber C; two or more, or a very strong one, show a red C. Click it to see each number next to the top players' numbers, the flagged games and the player's rank history. It always says "unusual stats, not proof", it is worked out on your own PC, and it is never posted or shared.
+- **Compared with banned cheaters:** Topfrag can compare a player's numbers with the typical numbers of players banned for cheating. That data keeps numbers only, never names.
 - **Banned marker:** players banned for cheating are marked on their card and in the overlay.
+- **Recent matches and past seasons:** open any player to see their recent matches and their rank and K/D in past seasons.
+- **Match alerts:** when your match ends, Topfrag lets you know and loads it in one click.
 - **Refresh a player:** ask for a player's newest stats with one click when their numbers look out of date.
 - **Fixes misread names:** when a scanned name doesn't exist, Topfrag looks for the real name that differs only by letters the scan mixes up, like 0 and O.
 - **Works on any screen size:** the scan reads scoreboards at 720p, 1080p, 1440p, 4K and ultrawide.
 - **Saved stats when offline:** players you looked up before still show if the stats service is down, marked with when they were saved.
 - **Your keys stay on your PC:** stats API keys are saved encrypted with your Windows account and only sent to their own stats service.
 - **Streamer mode respected:** players who hide their name or profile show as hidden. Topfrag never tries to unmask them.
+- **Try it with sample data:** without a stats connection, Topfrag runs on a made-up lobby so you can see every feature.
 - **My matches:** log your games to see your own map record and what gets banned against you.
 - **Free and Pro:** free with ads, or Pro with no ads. A Support Topfrag button helps fund new features.
 
