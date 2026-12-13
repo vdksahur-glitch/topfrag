@@ -8,10 +8,14 @@
   const TF = window.TF;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  // Operators whose loadout barely matters: banning them wastes the ban.
+  const SKIP = new Set(['striker', 'sentry']);
+
   // Every operator the enemy team plays on one side, with two scores:
-  //   use:    how much they lean on it (they fall back to it after losing a round)
-  //   danger: how much damage they do with it (ban this when it is beating you)
-  function pool(enemies, allies, side) {
+  //   use:    how much they lean on it and do well with it (what they switch to after losing a round)
+  //   danger: how much damage they do with it, performance weighted above play rate
+  // perf is how they do on it compared with their own K/D (1 = their normal).
+  function pool(enemies, side) {
     const by = {};
     for (const p of enemies || []) {
       const ops = (p && p.ops || []).filter(o => o.side === side);
@@ -21,47 +25,43 @@
       const pkd = b ? Math.max(0.5, TF.kdAdj(b.kills, b.deaths)) : 1;
       const weight = 0.5 + (p.threat == null ? 40 : p.threat) / 100;
       for (const o of ops) {
-        if (o.rounds < 5) continue;
+        const key = TF.fold(o.name);
+        if (o.rounds < 5 || SKIP.has(key)) continue;
         const share = o.rounds / total;
         const okd = (o.kills + 10 * pkd) / (o.deaths + 10);
         const perf = clamp(okd / pkd, 0.6, 1.6);
         const wf = o.winPct == null ? 1 : 0.8 + 0.4 * clamp(o.winPct / 100, 0, 1);
-        const key = TF.fold(o.name);
-        const e = by[key] || (by[key] = { op: o.name, side, use: 0, danger: 0, by: [] });
-        e.use += share * weight;
-        e.danger += Math.pow(share, 0.8) * perf * wf * weight;
-        e.by.push({ player: p.name, share, kd: okd, rounds: o.rounds });
+        const e = by[key] || (by[key] = { op: o.name, side, use: 0, danger: 0, w: 0, pw: 0, by: [] });
+        e.use += share * perf * weight;
+        e.danger += Math.sqrt(share) * Math.pow(perf, 1.5) * wf * weight;
+        e.w += share; e.pw += share * perf;
+        e.by.push({ player: p.name, share, kd: okd, perf, rounds: o.rounds });
       }
     }
-    // Operators your own team plays a lot cost you too when banned, so they rank a little lower.
-    const ally = {};
-    for (const p of allies || []) {
-      const ops = (p && p.ops || []).filter(o => o.side === side), total = ops.reduce((a, o) => a + o.rounds, 0);
-      if (total) for (const o of ops) { const k = TF.fold(o.name); ally[k] = (ally[k] || 0) + o.rounds / total; }
-    }
-    return Object.entries(by).map(([k, e]) => {
-      const pen = 1 - Math.min(0.6, 0.5 * (ally[k] || 0));
-      e.use *= pen; e.danger *= pen; e.allyUse = ally[k] || 0;
-      e.by.sort((a, b) => b.share - a.share);
-      return e;
-    });
+    return Object.values(by).map(e => { e.perf = e.w ? e.pw / e.w : 1; e.by.sort((a, b) => b.share - a.share); delete e.w; delete e.pw; return e; });
   }
 
   function why(e, mode) {
     const top = e.by[0];
     const who = top ? `${top.player} plays it ${Math.round(top.share * 100)}% of ${e.side === 'atk' ? 'attack' : 'defense'} rounds with a ${top.kd.toFixed(2)} K/D` : '';
     const more = e.by.length > 1 ? `, and ${e.by.length - 1} more of them play it too` : '';
-    const lead = mode === 'win' ? 'Their next most-played pick, so it takes away what they switch to'
+    const strong = e.perf >= 1;
+    const lead = !strong ? 'Their most-played pick left, though they do no better on it than usual'
+      : mode === 'win' ? 'What they will likely switch to: played a lot and played well'
       : mode === 'loss' ? 'Their most dangerous pick still open'
       : 'Their biggest threat on this side';
-    return `${lead}. ${who}${more}.` + (e.allyUse >= 0.25 ? ' Your team plays it as well.' : '');
+    return `${lead}. ${who}${more}.`;
   }
-  const pick = (list, banned, key) => list.filter(e => !banned.includes(e.op)).sort((a, b) => b[key] - a[key])[0] || null;
+  // Prefer operators they do at least as well on as usual; fall back to the rest only when none are left.
+  function pick(list, banned, key) {
+    const open = list.filter(e => !banned.includes(e.op)).sort((a, b) => b[key] - a[key]);
+    return open.find(e => e.perf >= 0.97) || open[0] || null;
+  }
   const node = (e, mode) => e ? { op: e.op, side: e.side, why: why(e, mode), players: e.by.map(b => b.player) } : null;
 
   // One half (three rounds before the swap). side is the side the ENEMY plays: 'atk' when you defend.
-  function half(enemies, allies, side) {
-    const list = pool(enemies, allies, side);
+  function half(enemies, side) {
+    const list = pool(enemies, side);
     if (!list.length) return { side, empty: true };
     const r1 = pick(list, [], 'danger');
     const after = (banned, res) => pick(list, banned, res === 'win' ? 'use' : 'danger');
@@ -77,9 +77,9 @@
     };
   }
 
-  // enemies/allies: [{ name, ops: [...], board, threat }]. first: the side YOU play first, 'def' or 'atk'.
-  function plan(enemies, allies, first) {
-    const youDef = half(enemies, allies, 'atk'), youAtk = half(enemies, allies, 'def');
+  // enemies: [{ name, ops: [...], board, threat }]. first: the side YOU play first, 'def' or 'atk'.
+  function plan(enemies, first) {
+    const youDef = half(enemies, 'atk'), youAtk = half(enemies, 'def');
     return first === 'atk' ? [Object.assign(youAtk, { you: 'atk' }), Object.assign(youDef, { you: 'def' })] : [Object.assign(youDef, { you: 'def' }), Object.assign(youAtk, { you: 'atk' })];
   }
 
