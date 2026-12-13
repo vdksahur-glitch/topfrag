@@ -43,10 +43,18 @@
       try { r = await fetch(root() + path, { method: (opts && opts.method) || 'GET', headers: { accept: 'application/json' }, signal: ctl.signal }); }
       catch (e) { throw new Problem('offline', 'Couldn\'t reach the Topfrag stats server. Check your connection and try again.'); }
       finally { clearTimeout(t); }
-      if (r.status === 404) throw new Problem('not_found', 'No player found with that name.');
-      if (r.status === 429) throw new Problem('busy', 'Lots of lookups right now. Try again in a minute.');
-      if (r.status === 403) throw new Problem('test_stage', 'Topfrag can\'t show this player yet. Live stats open up for everyone soon.');
-      if (!r.ok) throw new Problem('server', 'The stats service had a problem (' + r.status + '). Try again shortly.');
+      if (!r.ok) {
+        let kind = ''; try { kind = String((await r.json()).kind || ''); } catch (e) { /* no body */ }
+        const wait = +r.headers.get('retry-after') || 0;
+        if (r.status === 404 && kind !== 'not_allowed') throw new Problem('not_found', 'No player found with that name.');
+        if (r.status === 429 && kind === 'client_quota') throw new Problem('busy', 'You\'ve used today\'s lookups. Players you already opened still load; new ones work again tomorrow.');
+        if (r.status === 429) throw new Problem('busy', 'Lots of lookups right now. Try again in ' + (wait > 0 && wait < 120 ? wait + ' seconds.' : 'a minute.'));
+        if (r.status === 403 && kind === 'origin_not_allowed') throw new Problem('server', 'This website isn\'t on the stats server\'s allowed list yet.');
+        if (r.status === 403) throw new Problem('test_stage', 'Topfrag can\'t show this player yet. Live stats open up for everyone soon.');
+        if (r.status === 503) throw new Problem('server', 'The stats server isn\'t set up yet. Try again later.');
+        if (r.status === 502) throw new Problem('offline', 'stats.cc can\'t be reached right now. Try again shortly.');
+        throw new Problem('server', 'The stats service had a problem (' + r.status + '). Try again shortly.');
+      }
       let body; try { body = await r.json(); } catch (e) { throw new Problem('server', 'The stats service sent an answer Topfrag couldn\'t read.'); }
       if (ttl) cacheSet(key, body, ttl);
       return body;
@@ -121,7 +129,8 @@
     const r = sampleRng(Sample.seed('match' + id));
     const h = Sample.history(name || 'Vexa.GG', 12).find(m => m.id === id) || Sample.history(name || 'Vexa.GG', 1)[0];
     const lob = Sample.LOBBY;
-    const mine = [name || lob.allies[0]].concat(lob.allies.filter(n => n !== name).slice(0, 4));
+    const lead = name || lob.allies[0];
+    const mine = [lead].concat(lob.allies.filter(n => n !== lead).slice(0, 4));
     const ppl = (list, team, won) => list.map((n, i) => {
       const k = Math.round(h.rounds * (0.3 + r() * 0.9)), d = Math.round(h.rounds * (0.3 + r() * 0.5));
       return { id: null, name: n, hidden: false, streamer: false, platform: 'pc', team, me: n === name && team === 0, kills: i === 0 && team === 0 && name ? h.kills : k, deaths: i === 0 && team === 0 && name ? h.deaths : d };
