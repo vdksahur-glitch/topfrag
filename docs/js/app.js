@@ -1,7 +1,7 @@
 /* Topfrag website: pages and rendering. */
 (function () {
   'use strict';
-  const TF = window.TF, API = window.TFApi, C = window.TOPFRAG_SITE || {};
+  const TF = window.TF, API = window.TFApi, BANS = window.TFBans, C = window.TOPFRAG_SITE || {};
   const view = document.getElementById('view');
 
   // ---------- helpers ----------
@@ -16,7 +16,14 @@
   const initials = n => String(n || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
   const qName = q => q === 'flex' ? 'Ranked Flex' : 'Ranked Solo/Duo';
   const qShort = q => q === 'flex' ? 'Flex' : 'Solo/Duo';
+  const other = q => q === 'flex' ? 'solo' : 'flex';
   const platName = p => API.PLATS[API.platKey(p)] || 'PC';
+  const played = b => !!(b && b.played);
+  const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function soft(hex, a) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 'rgba(255,255,255,' + a + ')';
+    const v = parseInt(m[1], 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`;
+  }
   function ago(iso) {
     const t = Date.parse(iso); if (!t) return '';
     const s = (Date.now() - t) / 1000;
@@ -37,30 +44,55 @@
     set(k, v) { try { localStorage.setItem('tf:' + k, JSON.stringify(v)); } catch (e) { /* off */ } }
   };
   function toast(msg) {
-    const t = document.createElement('div'); t.className = 'toast fade'; t.textContent = msg; document.body.appendChild(t);
+    $$('.toast').forEach(x => x.remove());
+    const t = document.createElement('div'); t.className = 'toast fade'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t);
     setTimeout(() => t.remove(), 2600);
   }
-  function wrColor(wr) { if (wr == null) return 'var(--s4)'; return wr >= 0.55 ? 'var(--win)' : wr >= 0.48 ? 'var(--acc2)' : wr >= 0.42 ? 'var(--amber)' : 'var(--loss)'; }
+  function wrColor(wr) { if (wr == null) return 'var(--s4)'; return wr >= 0.55 ? 'var(--win)' : wr >= 0.48 ? 'var(--text2)' : wr >= 0.42 ? 'var(--amber)' : 'var(--loss)'; }
   function kdClass(v) { return v == null ? '' : v >= 1.2 ? 'win' : v < 0.9 ? 'loss' : ''; }
 
+  // ---------- icons (one stroke set, so every glyph matches) ----------
+  const ICONS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    right: '<path d="M5 12h14m-5-5 5 5-5 5"/>', left: '<path d="M19 12H5m5-5-5 5 5 5"/>',
+    check: '<path d="m5 12 5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    layers: '<path d="M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5"/>',
+    user: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/>',
+    map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+    download: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/>',
+    scan: '<path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 12h10"/>',
+    shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/>',
+    down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m6 15 6-6 6 6"/>'
+  };
+  const icon = (n, cls) => `<svg class="ico ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+
   // ---------- rank emblem (Topfrag's own design) ----------
+  // A layered hexagon: a rim in the tier colour, a black core, and the division as a numeral.
+  // Emerald and Diamond carry a gem facet, Champion a crown.
   function emblem(rank, size) {
     size = size || 56;
-    const tier = rank ? rank.tier : 'Unranked', col = rank && rank.color || '#6B7280';
+    const tier = rank ? rank.tier : 'Unranked', col = rank && rank.color || '#5B6468';
     const id = 'e' + Math.random().toString(36).slice(2, 8);
-    const divs = { V: 1, IV: 2, III: 3, II: 4, I: 5 }[rank && rank.div] || 0;
-    let inner = '';
-    if (tier === 'Champion') inner = `<path d="M32 17l4.2 8.6 9.4 1.3-6.8 6.6 1.6 9.4L32 38.5l-8.4 4.4 1.6-9.4-6.8-6.6 9.4-1.3z" fill="#fff" opacity=".95"/>`;
-    else if (tier === 'Unranked') inner = `<text x="32" y="37" text-anchor="middle" font-family="Barlow SC, sans-serif" font-weight="800" font-size="13" fill="#9AA3B5">UNR</text>`;
-    else for (let i = 0; i < divs; i++) { const y = 41 - i * 5.2; inner += `<path d="M21 ${y}l11-6.2 11 6.2v3.2l-11-6.2-11 6.2z" fill="#fff" opacity="${0.55 + i * 0.1}"/>`; }
-    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${col}" stop-opacity=".55"/></linearGradient></defs>
-      <path d="M32 3l25 14.5v29L32 61 7 46.5v-29z" fill="url(#${id})" ${tier === 'Unranked' ? 'fill-opacity=".25"' : ''}/>
-      <path d="M32 3l25 14.5v29L32 61 7 46.5v-29z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/>
-      <path d="M32 9.5l19.5 11.3v22.4L32 54.5 12.5 43.2V20.8z" fill="rgba(0,0,0,.28)"/>${inner}</svg>`;
+    const div = rank && rank.div || '';
+    const hex = 'M32 2l27 15.5v29L32 62 5 46.5v-29z', inner = 'M32 8.5l21.5 12.4v22.2L32 55.5 10.5 43.1V20.9z';
+    let mark = '';
+    if (tier === 'Champion') mark = `<path d="M21 ${div ? 21 : 26}l4 5 7-8 7 8 4-5-2 ${div ? 11 : 13}H23z" fill="${col}"/>`;
+    else if (tier === 'Diamond' || tier === 'Emerald') mark = `<path d="M32 15l6 6-6 6-6-6z" fill="${col}" opacity=".95"/>`;
+    const numY = tier === 'Champion' || tier === 'Diamond' || tier === 'Emerald' ? 46 : 40;
+    const num = tier === 'Unranked' ? `<text x="32" y="38" text-anchor="middle" font-family="Barlow SC, sans-serif" font-weight="800" font-size="13" letter-spacing=".5" fill="#8A9599">UNR</text>`
+      : div ? `<text x="32" y="${numY}" text-anchor="middle" font-family="Barlow SC, sans-serif" font-weight="800" font-size="${div.length > 2 ? 15 : 18}" fill="#fff">${div}</text>` : '';
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="flex:none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${col}" stop-opacity=".45"/></linearGradient></defs>
+      <path d="${hex}" fill="url(#${id})" ${tier === 'Unranked' ? 'fill-opacity=".35"' : ''}/>
+      <path d="${inner}" fill="#07090A"/><path d="${inner}" fill="none" stroke="${col}" stroke-opacity=".55" stroke-width="1.2"/>
+      <path d="M32 8.5l21.5 12.4L32 33 10.5 20.9z" fill="#fff" opacity=".04"/>${mark}${num}</svg>`;
   }
   function avatar(p, cls) {
     if (p && p.avatar) return `<div class="avatar ${cls || ''}"><img src="${esc(p.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`;
-    return `<div class="avatar ${cls || ''}">${esc(initials(p && p.name))}</div>`;
+    return `<div class="avatar ${cls || ''}" aria-hidden="true">${esc(initials(p && p.name))}</div>`;
   }
   function powered(p) {
     return `<div class="powered">Stats powered by <a href="${esc(API.statsccLink(p))}" target="_blank" rel="noopener">stats.cc</a></div>`;
@@ -68,9 +100,11 @@
   function errorBox(e, retry) {
     const code = e && e.code;
     const title = code === 'not_found' ? 'Player not found' : code === 'bad_name' ? 'Check the name' : code === 'busy' ? 'Busy right now' : code === 'test_stage' ? 'Not available yet' : 'Something went wrong';
-    return `<div class="empty fade"><div class="big">${title}</div><p>${esc(e && e.message || 'Please try again.')}</p>${retry ? '<button class="btn" data-retry>Try again</button> ' : ''}<a class="btn-ghost" href="#/">Back to search</a></div>`;
+    return `<div class="empty fade"><h1 class="big">${title}</h1><p>${esc(e && e.message || 'Please try again.')}</p><div class="acts">${retry ? '<button class="btn" data-retry>Try again</button>' : ''}<a class="btn-ghost" href="#/">Back to search</a></div></div>`;
   }
   const skel = (h, w) => `<div class="skel" style="height:${h}px;${w ? 'width:' + w : ''}"></div>`;
+  const hint = '<div class="scroll-hint muted xs">Swipe the table sideways for more</div>';
+  const tbl = (label, inner) => `${hint}<div class="tbl-wrap" role="region" aria-label="${esc(label)}" tabindex="0">${inner}</div>`;
 
   // ---------- possible-cheater flag (rules shared with the app) ----------
   function cheatPop(btn, p, r, queue) {
@@ -87,8 +121,9 @@
       const v = (k, x) => k === 'hs' || k === 'hsGames' ? Math.round(x) + '%' : k === 'level' ? int(x) : f2(x);
       like = `<div class="pop-h">Compared with banned cheaters: ${int(r.like.score)}% alike</div><table><tr><td class="muted xs">Number</td><td class="muted xs">${esc(p.name)}</td><td class="muted xs">Typical</td><td class="muted xs">Banned</td></tr>${r.like.parts.map(x => `<tr><td>${esc(names[x.key] || x.key)}</td><td>${v(x.key, x.value)}</td><td class="muted">${v(x.key, x.normal)}</td><td class="muted">${v(x.key, x.banned)}</td></tr>`).join('')}</table><div class="muted xs">From ${int(r.like.banned)} players stats.cc lists as banned for cheating and ${int(r.like.normal)} other players.</div>`;
     }
-    const pop = document.createElement('div'); pop.className = 'pop fade';
-    pop.innerHTML = `<button class="pop-x" aria-label="Close">×</button><h3><span class="flag-c${r.strong ? '' : ' mild'} sm">C</span> Possible cheater</h3><div class="dim sm"><b>${r.strong ? 'Very unusual' : 'Unusual'} stats, not proof.</b> These numbers sit well past ${base}. Very strong players, smurfs, shared accounts and hot streaks can look like this too. Only a ban from Ubisoft confirms cheating.</div>
+    const pop = document.createElement('div'); pop.className = 'pop fade' + (r.strong ? '' : ' mild');
+    pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-labelledby', 'popTitle');
+    pop.innerHTML = `<button class="pop-x" aria-label="Close">${icon('x')}</button><h3 id="popTitle"><span class="flag-c${r.strong ? '' : ' mild'} sm" aria-hidden="true">C</span>Possible cheater</h3><div class="dim sm"><b>${r.strong ? 'Very unusual' : 'Unusual'} stats, not proof.</b> These numbers sit well past ${base}. Very strong players, smurfs, shared accounts and hot streaks can look like this too. Only a ban from Ubisoft confirms cheating.</div>
       <ul class="sm" style="margin:10px 0 0;padding-left:18px">${(r.reasons || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
       ${rows ? `<table><tr><td class="muted xs">What stands out</td><td class="muted xs">${esc(p.name)}</td><td class="muted xs">Top players</td><td class="muted xs">Flag line</td></tr>${rows}</table>` : ''}
       ${games ? `<div class="pop-h">Games with ${TF.SUS.gameKills}+ kills and ${TF.SUS.gameHs}%+ headshots</div><table>${games}</table>` : ''}
@@ -96,18 +131,23 @@
       ${hist ? `<div class="pop-h">Rank history · ${esc(qName(queue))}</div><table><tr><td class="muted xs">Season</td><td class="muted xs">Best rank</td><td class="muted xs">K/D</td><td class="muted xs">Games</td></tr>${hist}</table>` : ''}
       <div class="muted xs" style="margin-top:10px">Worked out in your browser from public stats.cc numbers. Please don't harass anyone over it; report players in game if you think they cheat.</div>`;
     document.body.appendChild(pop);
-    $('.pop-x', pop).onclick = () => pop.remove();
+    const close = () => { pop.remove(); document.removeEventListener('keydown', onKey); document.removeEventListener('click', off); if (document.body.contains(btn)) btn.focus(); };
+    const onKey = ev => { if (ev.key === 'Escape') close(); };
+    const off = ev => { if (!pop.contains(ev.target) && ev.target !== btn) close(); };
+    $('.pop-x', pop).onclick = close;
     const b = btn.getBoundingClientRect();
     pop.style.top = Math.max(12, Math.min(window.innerHeight - pop.offsetHeight - 12, b.bottom + 8)) + 'px';
     pop.style.left = Math.max(12, Math.min(window.innerWidth - pop.offsetWidth - 12, b.left - 20)) + 'px';
-    setTimeout(() => document.addEventListener('click', function off(ev) { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('click', off); } }), 0);
+    $('.pop-x', pop).focus();
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => document.addEventListener('click', off), 0);
   }
   async function addFlag(p, queue) {
     let r = null;
     try { r = await API.cheatCheck(p, queue, P && P.p === p ? P.hist : null); } catch (e) { return; }
     if (!r || !r.possible || !stillOn(p)) return;
     const host = $('.p-name'); if (!host || $('#flagC')) return;
-    host.insertAdjacentHTML('beforeend', `<button class="flag-c${r.strong ? '' : ' mild'}" id="flagC" title="Possible cheater: ${r.strong ? 'very ' : ''}unusual stats, not proof. Click for the numbers.">C</button>`);
+    host.insertAdjacentHTML('beforeend', `<button class="flag-c${r.strong ? '' : ' mild'}" id="flagC" aria-haspopup="dialog" aria-label="Possible cheater: ${r.strong ? 'very ' : ''}unusual stats, not proof. Show the numbers."><span class="c" aria-hidden="true">C</span><span class="t" aria-hidden="true">Possible cheater</span></button>`);
     $('#flagC').onclick = ev => { ev.stopPropagation(); cheatPop(ev.currentTarget, p, r, queue); };
   }
 
@@ -133,12 +173,14 @@
     if (!form || form._wired) return; form._wired = true;
     const input = form.querySelector('input'), sel = form.querySelector('select');
     if (sel) sel.value = store.get('plat', 'pc');
+    input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-expanded', 'false');
     let box = null, items = [], idx = -1, timer = 0, seq = 0;
-    const close = () => { if (box) box.remove(); box = null; items = []; idx = -1; };
+    const close = () => { if (box) box.remove(); box = null; items = []; idx = -1; input.setAttribute('aria-expanded', 'false'); };
     const paint = () => {
       if (!items.length) return close();
-      if (!box) { box = document.createElement('div'); box.className = 'suggest'; form.appendChild(box); }
-      box.innerHTML = items.map((x, i) => `<button type="button" data-i="${i}" class="${i === idx ? 'on' : ''}"><span class="avatar sm">${esc(initials(x.name))}</span><b>${esc(x.name)}</b>${x.alias ? '<span class="muted xs">old name</span>' : ''}<span class="tag">${esc(platName(x.platform))}</span></button>`).join('');
+      if (!box) { box = document.createElement('div'); box.className = 'suggest'; box.setAttribute('role', 'listbox'); form.appendChild(box); }
+      input.setAttribute('aria-expanded', 'true');
+      box.innerHTML = items.map((x, i) => `<button type="button" role="option" aria-selected="${i === idx}" data-i="${i}" class="${i === idx ? 'on' : ''}"><span class="avatar sm" aria-hidden="true">${esc(initials(x.name))}</span><b>${esc(x.name)}</b>${x.alias ? '<span class="muted xs">old name</span>' : ''}<span class="tag">${esc(platName(x.platform))}</span></button>`).join('');
       $$('button', box).forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); const it = items[+b.dataset.i]; close(); input.value = it.name; goPlayer(it.name, it.platform); }));
     };
     input.addEventListener('input', () => {
@@ -164,9 +206,9 @@
     const list = store.get('recent', []).filter(x => !(x.name.toLowerCase() === name.toLowerCase() && x.plat === plat));
     list.unshift({ name, plat }); store.set('recent', list.slice(0, 8));
   }
+  const INPUT_ATTRS = 'type="search" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="search"';
 
   // ---------- Home ----------
-  const SEARCH_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
   function sampleNotice() {
     return API.live() ? '' : '<div class="notice"><b>Preview.</b> Live stats switch on soon. Until then every player here is made up, so you can see how Topfrag looks.</div>';
   }
@@ -174,27 +216,26 @@
     document.title = 'Topfrag: Rainbow Six Siege player stats';
     const recent = store.get('recent', []);
     view.innerHTML = `<section class="hero fade">
-        <div class="kicker"><span class="tag acc">New</span> The Topfrag overlay scouts your lobby while you play</div>
         <h1>Every Siege stat.<br><em>None of the clutter.</em></h1>
-        <p>Look up any Rainbow Six Siege player: rank, K/D, win rate, mains, best maps, seasons and recent matches.</p>
+        <p>Rank, K/D, win rate, mains, best maps, past seasons and recent matches for any Rainbow Six Siege player.</p>
         <form class="search big" id="heroSearch" autocomplete="off" role="search">
-          ${SEARCH_ICON}
-          <input name="q" placeholder="Ubisoft name, PSN or Xbox gamertag" maxlength="200" spellcheck="false" aria-label="Player name">
+          ${icon('search')}
+          <input name="q" ${INPUT_ATTRS} placeholder="Ubisoft name, PSN or Xbox gamertag" aria-label="Player name">
           <select name="plat" aria-label="Platform"><option value="pc">PC</option><option value="psn">PlayStation</option><option value="xbl">Xbox</option></select>
           <button class="btn" type="submit">Search</button>
         </form>
-        ${recent.length ? `<div class="recent">${recent.map(r => `<a href="${playerHref(r.plat, r.name)}">${esc(r.name)} <span class="muted">· ${esc(platName(r.plat))}</span></a>`).join('')}</div>` : ''}
+        ${recent.length ? `<div class="recent"><span class="label">Recent</span>${recent.map(r => `<a href="${playerHref(r.plat, r.name)}">${esc(r.name)} <span class="muted">· ${esc(platName(r.plat))}</span></a>`).join('')}</div>` : ''}
         ${sampleNotice()}
       </section>
       <div class="home-grid">
-        <div class="card top-list" id="topPc"><div class="card-h"><h2>Top PC · Solo/Duo</h2><a class="btn-ghost sm" href="#/leaderboard/solo/pc">Full board</a></div>${skel(300)}</div>
-        <div class="card top-list" id="topConsole"><div class="card-h"><h2>Top Console · Solo/Duo</h2><a class="btn-ghost sm" href="#/leaderboard/solo/console">Full board</a></div>${skel(300)}</div>
+        <section class="card top-list" id="topPc"><div class="card-h"><h2>Top PC · Solo/Duo</h2><a class="more" href="#/leaderboard/solo/pc">Full board ${icon('right')}</a></div>${skel(300)}</section>
+        <section class="card top-list" id="topConsole"><div class="card-h"><h2>Top Console · Solo/Duo</h2><a class="more" href="#/leaderboard/solo/console">Full board ${icon('right')}</a></div>${skel(300)}</section>
       </div>
       ${promo()}
       <div class="features">
-        <div class="card feature"><div class="ico">◆</div><h3>Both ranked queues</h3><p>Solo/Duo and Flex kept apart, with rank, peak, K/D, win rate and kills per match.</p></div>
-        <div class="card feature"><div class="ico">▲</div><h3>Operators that matter</h3><p>Mains and best performers on attack and defense, with pick rate, K/D, win rate and headshots.</p></div>
-        <div class="card feature"><div class="ico">◎</div><h3>Maps and seasons</h3><p>Strongest and weakest maps, plus every past season's rank side by side.</p></div>
+        <div class="card feature"><div class="f-ico">${icon('layers')}</div><h3>Both ranked queues</h3><p>Solo/Duo and Flex kept apart, with rank, division, RP to the next one, K/D, win % and headshots.</p></div>
+        <div class="card feature"><div class="f-ico">${icon('map')}</div><h3>Operators and maps</h3><p>Mains on attack and defense, opening duels, and the maps a player wins and loses.</p></div>
+        <a class="card feature" href="#/bans"><div class="f-ico">${icon('ban')}</div><h3>A ban for every round</h3><p>Enter the enemy team and get a ban for round one, then what to ban after you win or lose each round.</p></a>
       </div>`;
     wireSearch($('#heroSearch'));
     // Focus the search on computers only; on phones it would pop the keyboard over the page.
@@ -203,41 +244,51 @@
       const el = $('#' + id);
       try {
         const lb = await API.leaderboard('solo', plat, 1);
-        el.innerHTML = el.querySelector('.card-h').outerHTML + lb.rows.slice(0, 8).map(r => topRow(r, plat)).join('') + `<div style="margin-top:10px">${powered()}</div>`;
+        el.innerHTML = el.querySelector('.card-h').outerHTML + (lb.rows.length ? lb.rows.slice(0, 8).map(r => topRow(r, plat)).join('') : '<div class="muted sm">No players yet.</div>') + `<div style="margin-top:12px">${powered()}</div>`;
       } catch (e) { el.innerHTML = el.querySelector('.card-h').outerHTML + `<div class="muted sm">${esc(e.message)}</div>`; }
     };
     fill('topPc', 'pc'); fill('topConsole', 'console');
   }
+  function rowHref(r, plat) {
+    if (r.hidden) return null;
+    if (r.platform) return playerHref(API.platKey(r.platform), r.name);
+    if (plat === 'pc') return playerHref('pc', r.name);
+    return r.id ? API.statsccLink({ name: r.name, profileId: r.id }) : null; // console row without a platform: don't guess PlayStation or Xbox
+  }
+  const linkAttrs = h => h ? (/^#/.test(h) ? `href="${esc(h)}"` : `href="${esc(h)}" target="_blank" rel="noopener"`) : '';
   function topRow(r, plat) {
-    const pl = r.platform ? API.platKey(r.platform) : plat === 'console' ? 'psn' : 'pc';
-    const inner = `<span class="pos p${r.pos}">${r.pos}</span>${emblem(r.rank, 30)}<b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="dim tnum sm">${kd(r.kd)} K/D</span><b class="tnum">${int(r.rp)} RP</b>`;
-    return r.hidden ? `<div class="row">${inner}</div>` : `<a class="row" href="${playerHref(pl, r.name)}">${inner}</a>`;
+    const h = rowHref(r, plat);
+    const inner = `<span class="pos p${r.pos}">${r.pos}</span>${emblem(r.rank, 30)}<b class="nm">${esc(r.name)}</b><span class="dim tnum sm kdx">${kd(r.kd)} K/D</span><b class="tnum">${int(r.rp)} RP</b>`;
+    return h ? `<a class="row" ${linkAttrs(h)}>${inner}</a>` : `<div class="row">${inner}</div>`;
   }
   function promo() {
-    return `<div class="card promo">
+    const rk = rp => TF.rankFromRP(rp, 10);
+    return `<section class="card promo">
       <div>
         <span class="tag acc">Free for Windows</span>
-        <h3 style="margin-top:12px">Know the lobby<br>before round one</h3>
-        <p class="dim">Hold Tab in game and the Topfrag overlay reads the scoreboard, then shows every enemy's rank, K/D and mains, and what to ban.</p>
-        <ul><li>Reads names from a screenshot, never touches the game</li><li>Ban advice from the current ranked map pool</li><li>Streamer-mode players stay hidden</li></ul>
-        <a class="btn" href="${esc(C.APP_URL)}" target="_blank" rel="noopener">Download Topfrag</a> <a class="btn-ghost" href="#/app">How it works</a>
+        <h3>Know the lobby<br>before round one</h3>
+        <p class="dim" style="margin:0">Hold Tab in game and the Topfrag overlay reads the scoreboard, then shows every enemy's rank, K/D and mains, and what to ban each round.</p>
+        <ul><li>${icon('check')}Reads names from a screenshot, never touches the game</li><li>${icon('check')}A ban for every round, from the current ranked map pool</li><li>${icon('check')}Streamer-mode players stay hidden</li></ul>
+        <div class="cta"><a class="btn" href="${esc(C.APP_URL)}" target="_blank" rel="noopener">${icon('download')}Download Topfrag</a><a class="btn-ghost" href="#/app">How it works</a></div>
       </div>
       <div class="mock" aria-hidden="true">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-family:var(--head);letter-spacing:.06em">ENEMY TEAM</b><span class="tag coral">Ban: Ash · Mute</span></div>
-        ${[['Vexa.GG', 'Diamond II', '1.48'], ['Kestrel_007', 'Emerald I', '1.21'], ['RonaldRuss', 'Platinum III', '1.05'], ['SilentWire', 'Emerald IV', '0.97'], ['Player_2X8K', 'Hidden', '–']].map(([n, r, k]) => `<div class="mrow"><span>${n}</span><span class="dim">${r}</span><b class="tnum">${k}</b></div>`).join('')}
+        <div class="bar-t"><b>ENEMY TEAM</b><span class="muted xs">Hold Tab</span></div>
+        ${[['Vexa.GG', 4720, '1.48'], ['Kestrel_007', 3980, '1.21'], ['RonaldRuss', 3240, '1.05'], ['SilentWire', 3610, '0.97']].map(([n, rp, k]) => `<div class="mrow">${emblem(rk(rp), 24)}<span>${n}</span><span class="dim xs">${esc(rk(rp).name)}</span><b class="tnum">${k}</b></div>`).join('')}
+        <div class="mrow">${emblem(null, 24)}<span class="muted">Player_2X8K</span><span class="dim xs">Hidden</span><b class="tnum muted">–</b></div>
+        <div class="ban"><span class="label">Ban now</span><span class="tag coral">${icon('ban')}Ash</span><span class="muted xs">Won the round? Thermite next</span></div>
       </div>
-    </div>`;
+    </section>`;
   }
 
   // ---------- App page ----------
   function appPage() {
     document.title = 'Topfrag overlay app';
-    view.innerHTML = `<div class="lb-head"><div><h1>Topfrag overlay</h1><p class="dim" style="margin:6px 0 0">A free Windows app that scouts your Siege lobby.</p></div><a class="btn" href="${esc(C.APP_URL)}" target="_blank" rel="noopener">Download for Windows</a></div>
+    view.innerHTML = `<div class="lb-head"><div><h1>Topfrag overlay</h1><p class="dim" style="margin:6px 0 0">A free Windows app that scouts your Siege lobby.</p></div><a class="btn" href="${esc(C.APP_URL)}" target="_blank" rel="noopener">${icon('download')}Download for Windows</a></div>
       ${promo()}
       <div class="features">
-        <div class="card feature"><div class="ico">1</div><h3>Set Siege to Borderless</h3><p>The overlay draws on top of the game, and the scan needs to see the scoreboard.</p></div>
-        <div class="card feature"><div class="ico">2</div><h3>Hold Tab</h3><p>Topfrag takes a screenshot, reads the ten names and looks up each player.</p></div>
-        <div class="card feature"><div class="ico">3</div><h3>Ban and play</h3><p>See the enemy's mains and which operator and map to ban against them.</p></div>
+        <div class="card feature"><div class="f-ico" style="font:800 20px var(--head)">1</div><h3>Set Siege to Borderless</h3><p>The overlay draws on top of the game, and the scan needs to see the scoreboard.</p></div>
+        <div class="card feature"><div class="f-ico" style="font:800 20px var(--head)">2</div><h3>Hold Tab</h3><p>Topfrag takes a screenshot, reads the ten names and looks up each player.</p></div>
+        <div class="card feature"><div class="f-ico" style="font:800 20px var(--head)">3</div><h3>Ban and play</h3><p>See the enemy's mains and which operator to ban each round, and which map to ban.</p></div>
       </div>
       <div class="card"><h2 style="margin-bottom:10px">Can it get me banned?</h2><p class="dim" style="margin:0">No. Topfrag is a normal window. It only reads a screenshot of your screen, like a screen recorder, and never reads game memory, injects anything or touches the game files. Windows may warn about a new app the first time you open it.</p></div>`;
   }
@@ -248,76 +299,98 @@
     document.title = `${qShort(queue)} leaderboard · Topfrag`;
     const L = (q, p, n) => `#/leaderboard/${q}/${p}${n > 1 ? '/' + n : ''}`;
     view.innerHTML = `<div class="lb-head fade"><div><h1>Leaderboards</h1><p class="dim" style="margin:6px 0 0">The highest ranked Siege players this season.</p></div>
-        <div class="row" style="display:flex;gap:10px;flex-wrap:wrap">
-          <div class="tabs"><a href="${L('solo', plat)}" class="${queue === 'solo' ? 'on' : ''}">Solo/Duo</a><a href="${L('flex', plat)}" class="${queue === 'flex' ? 'on' : ''}">Flex</a></div>
-          <div class="tabs"><a href="${L(queue, 'pc')}" class="${plat === 'pc' ? 'on' : ''}">PC</a><a href="${L(queue, 'console')}" class="${plat === 'console' ? 'on' : ''}">Console</a><a href="${L(queue, 'all')}" class="${plat === 'all' ? 'on' : ''}">All</a></div>
+        <div class="lb-tools">
+          <div class="seg" aria-label="Queue"><a href="${L('solo', plat)}" class="${queue === 'solo' ? 'on' : ''}" ${queue === 'solo' ? 'aria-current="page"' : ''}>Solo/Duo</a><a href="${L('flex', plat)}" class="${queue === 'flex' ? 'on' : ''}" ${queue === 'flex' ? 'aria-current="page"' : ''}>Flex</a></div>
+          <div class="seg" aria-label="Platform"><a href="${L(queue, 'pc')}" class="${plat === 'pc' ? 'on' : ''}">PC</a><a href="${L(queue, 'console')}" class="${plat === 'console' ? 'on' : ''}">Console</a><a href="${L(queue, 'all')}" class="${plat === 'all' ? 'on' : ''}">All</a></div>
+          <label class="search lb-find">${icon('search')}<input id="lbFind" ${INPUT_ATTRS} placeholder="Find on this page" aria-label="Find a player on this page"></label>
         </div></div>${sampleNotice()}<div id="lbBody" style="margin-top:16px">${skel(160)}<div style="height:16px"></div>${skel(500)}</div>`;
     const body = $('#lbBody');
     let lb;
     try { lb = await API.leaderboard(queue, plat, page); } catch (e) { body.innerHTML = errorBox(e, true); $('[data-retry]', body).onclick = () => leaderboard(queue, plat, page); return; }
-    const href = r => playerHref(r.platform || (plat === 'console' ? 'psn' : 'pc'), r.name);
-    const podium = page === 1 ? `<div class="podium fade">${lb.rows.slice(0, 3).map(r => `<a class="card p${r.pos}" ${r.hidden ? '' : `href="${href(r)}"`}>${avatar(r)}<div class="pos p${r.pos}" style="font-size:13px">#${r.pos}</div><div class="nm">${esc(r.name)}</div><div class="row" style="display:flex;justify-content:center;gap:8px;align-items:center;margin-top:8px">${emblem(r.rank, 28)}<b class="tnum">${int(r.rp)} RP</b></div><div class="dim sm" style="margin-top:6px">${kd(r.kd)} K/D · ${pct(r.wr)} WR</div></a>`).join('')}</div>` : '';
     if (!lb.rows.length) { body.innerHTML = `<div class="card empty fade"><div class="big">No players yet</div><p>${page > 1 ? 'This board doesn\'t have that many pages.' : 'Nobody is on this board yet this season.'}</p>${page > 1 ? `<a class="btn-ghost" href="${L(queue, plat, 1)}">Back to page 1</a>` : ''}</div>`; return; }
-    const delta = d => d == null || d === 0 ? '<span class="muted">–</span>' : `<span class="${d > 0 ? 'delta-up' : 'delta-down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>`;
-    body.innerHTML = podium + `<div class="card fade"><div class="tbl-wrap" style="margin-top:-8px"><table class="t"><thead><tr><th></th><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r">K/D</th><th class="r">Win rate</th><th class="r">Matches</th><th></th></tr></thead><tbody>
-      ${lb.rows.map(r => `<tr><td class="xs tnum">${delta(r.delta)}</td><td><span class="pos p${r.pos}">${r.pos}</span></td>
-        <td>${r.hidden ? `<span class="name-cell muted">${avatar(r, 'sm')}Hidden player</span>` : `<a class="name-cell pl" href="${href(r)}">${avatar(r, 'sm')}${esc(r.name)}</a>`}</td>
-        <td><span class="name-cell">${emblem(r.rank, 26)}<span class="sm">${esc(r.rank ? r.rank.name : '–')}</span></span></td>
-        <td class="r tnum"><b>${int(r.rp)}</b></td><td class="r tnum ${kdClass(r.kd)}">${kd(r.kd)}</td><td class="r tnum">${pct(r.wr)}</td><td class="r tnum dim">${int(r.matches)}</td>
-        <td class="r">${r.id && !r.hidden ? `<a class="muted xs" title="Open on stats.cc" href="${esc(API.statsccLink({ name: r.name, profileId: r.id }))}" target="_blank" rel="noopener">stats.cc ↗</a>` : ''}</td></tr>`).join('')}
-      </tbody></table></div></div>
-      <div class="pager">${page > 1 ? `<a class="btn-ghost sm" href="${L(queue, plat, page - 1)}">← Previous</a>` : ''}<span class="btn-ghost sm" style="pointer-events:none">Page ${page}</span>${lb.more ? `<a class="btn-ghost sm" href="${L(queue, plat, page + 1)}">Next →</a>` : ''}</div>
+    const top3 = lb.rows.slice(0, 3), order = page === 1 && top3.length === 3 ? [top3[1], top3[0], top3[2]] : [];
+    const podium = order.length ? `<div class="podium fade">${order.map(r => { const h = rowHref(r, plat); return `<${h ? 'a' : 'div'} class="card p${r.pos}" ${linkAttrs(h)}><span class="wm" aria-hidden="true">${r.pos}</span><div class="pos-t">#${r.pos}</div><div class="em">${emblem(r.rank, r.pos === 1 ? 72 : 56)}</div><div class="nm">${esc(r.name)}</div><div class="rp"><b class="tnum">${int(r.rp)} RP</b><span class="dim sm">${esc(r.rank ? r.rank.name : '')}</span></div><div class="dim sm kdw" style="margin-top:6px">${kd(r.kd)} K/D · ${pct(r.wr, 0)} win</div></${h ? 'a' : 'div'}>`; }).join('')}</div>` : '';
+    const delta = d => d == null || d === 0 ? '<span class="muted">–</span>' : `<span class="${d > 0 ? 'delta-up' : 'delta-down'}"><span class="sr-only">${d > 0 ? 'Up' : 'Down'} </span>${icon(d > 0 ? 'up' : 'down')}${Math.abs(d)}</span>`;
+    const row = r => {
+      const h = rowHref(r, plat);
+      const nm = r.hidden ? `<span class="name-cell muted">${avatar(r, 'sm')}Hidden player</span>` : h ? `<a class="name-cell pl" ${linkAttrs(h)}>${avatar(r, 'sm')}${esc(r.name)}</a>` : `<span class="name-cell">${avatar(r, 'sm')}${esc(r.name)}</span>`;
+      return `<tr data-n="${esc(String(r.name).toLowerCase())}"><td class="xs tnum">${delta(r.delta)}</td><td><span class="pos p${r.pos}">${r.pos}</span></td><td>${nm}</td>
+        <td><span class="name-cell">${emblem(r.rank, 28)}<span class="sm" style="color:${r.rank ? r.rank.color : 'inherit'}">${esc(r.rank ? r.rank.name : '–')}</span></span></td>
+        <td class="r tnum"><b>${int(r.rp)}</b></td><td class="r tnum hide-sm ${kdClass(r.kd)}">${kd(r.kd)}</td><td class="r tnum hide-sm">${pct(r.wr)}</td><td class="r tnum dim hide-sm">${int(r.matches)}</td>
+        <td class="r hide-sm">${r.id && !r.hidden ? `<a class="muted" aria-label="Open ${esc(r.name)} on stats.cc" title="Open on stats.cc" href="${esc(API.statsccLink({ name: r.name, profileId: r.id }))}" target="_blank" rel="noopener">${icon('ext')}</a>` : ''}</td></tr>`;
+    };
+    body.innerHTML = podium + `<section class="card fade">${tbl('Leaderboard', `<table class="t"><thead><tr><th title="Places moved in the last 24 hours">24h</th><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r hide-sm">K/D</th><th class="r hide-sm">Win %</th><th class="r hide-sm">Matches</th><th class="hide-sm"><span class="sr-only">stats.cc</span></th></tr></thead><tbody>
+      ${lb.rows.map(row).join('')}</tbody></table>`)}<div class="muted sm" id="lbNone" hidden style="padding:16px 0 0">Nobody by that name on this page.</div></section>
+      <nav class="pager" aria-label="Pages">${page > 1 ? `<a class="btn-ghost sm" href="${L(queue, plat, page - 1)}">${icon('left')}Previous</a>` : ''}<span class="dim sm">Page ${page}</span>${lb.more ? `<a class="btn-ghost sm" href="${L(queue, plat, page + 1)}">Next${icon('right')}</a>` : ''}</nav>
       <div style="text-align:center">${powered()}${lb.updated ? ` <span class="muted xs">· Updated ${esc(ago(lb.updated))}</span>` : ''}</div>`;
+    $('#lbFind').addEventListener('input', ev => {
+      const q = ev.target.value.trim().toLowerCase(); let n = 0;
+      $$('#lbBody tbody tr').forEach(tr => { const on = !q || tr.dataset.n.includes(q); tr.hidden = !on; n += on; });
+      $('#lbNone').hidden = n > 0;
+    });
   }
 
   // ---------- Player ----------
   const TABS = [['overview', 'Overview'], ['matches', 'Matches'], ['seasons', 'Seasons'], ['operators', 'Operators'], ['maps', 'Maps'], ['encounters', 'Encounters']];
   let P = null; // the player on screen: { key, p, hist }
-  const getQueue = () => store.get('queue', 'solo');
+  // The queue you picked, unless that queue has no games this season and the other one does.
+  function queueFor(p) {
+    const q = store.get('queue', 'solo') === 'flex' ? 'flex' : 'solo';
+    return !played(p.modes && p.modes[q]) && played(p.modes && p.modes[other(q)]) ? other(q) : q;
+  }
 
   async function playerPage(plat, name, tab) {
     plat = API.platKey(plat); tab = TABS.some(t => t[0] === tab) ? tab : 'overview';
     const key = plat + '/' + name.toLowerCase();
     if (!P || P.key !== key) {
       P = { key, p: null, hist: null, err: null };
-      view.innerHTML = `<div class="p-head"><div class="p-banner">${skel(84, '84px')}<div style="flex:1">${skel(38, '280px')}<div style="height:10px"></div>${skel(22, '200px')}</div></div></div>${skel(48)}<div style="height:16px"></div><div class="side-grid">${skel(360)}${skel(360)}</div>`;
+      view.innerHTML = `<div style="margin-top:24px">${skel(150)}</div><div style="height:16px"></div>${skel(48)}<div style="height:16px"></div><div class="side-grid">${skel(360)}${skel(360)}</div>`;
       try { P.p = await API.player(plat, name); }
       catch (e) { if (P.key === key) { document.title = (e.code === 'not_found' || e.code === 'bad_name' ? 'Player not found' : 'Player') + ' · Topfrag'; view.innerHTML = errorBox(e, e.code !== 'not_found' && e.code !== 'bad_name'); const b = $('[data-retry]'); if (b) b.onclick = () => { P = null; playerPage(plat, name, tab); }; } return; }
       if (P.key !== key) return;
       remember(P.p.name || name, plat);
     }
     const p = P.p;
+    const queue = queueFor(p), b = p.modes ? p.modes[queue] : null;
+    const r = played(b) ? b.rank : null;
     document.title = `${p.name} · Siege stats · Topfrag`;
-    const tags = [`<span class="tag">${esc(platName(p.platform))}</span>`];
-    if (p.level) tags.push(`<span class="tag">Level ${int(p.level)}</span>`);
-    if (p.seasonYear) tags.push(`<span class="tag">${esc(p.seasonYear)}</span>`);
-    if (p.views) tags.push(`<span class="tag">${int(p.views)} views</span>`);
+    const meta = [`<span>${esc(platName(p.platform))}</span>`];
+    if (p.level) meta.push(`<span>Level ${int(p.level)}</span>`);
+    if (p.seasonYear) meta.push(`<span>Season ${esc(p.seasonYear)}</span>`);
+    meta.push('<span id="lastPlayed" hidden></span>');
+    const tags = [];
     if (p.cheater || p.banned) tags.push('<span class="tag coral">Banned for cheating</span>');
     if (p.hidden) tags.push('<span class="tag amber">Private profile</span>');
     if (p.sample) tags.push('<span class="tag amber">Preview player</span>');
-    view.innerHTML = `<section class="p-head fade"><div class="p-banner">${avatar(p)}
-        <div style="min-width:0"><div class="p-name">${esc(p.name)}</div><div class="p-tags">${tags.join('')}</div></div>
+    const col = r ? r.color : null;
+    view.innerHTML = `<section class="p-hero fade" ${col ? `style="--tier:${col};--tier-soft:${soft(col, 0.14)}"` : ''}>
+        ${emblem(r, 96)}
+        <div class="who"><h1 class="p-name">${esc(p.name)}</h1>
+          ${p.hidden ? '' : `<div class="p-rank" style="${col ? 'color:' + col : ''}">${r ? `${esc(r.name)}<span class="tnum">${int(b.rp)} RP</span>` : '<span class="dim">Unranked this season</span>'}<span class="muted sm" style="margin-left:10px;font-weight:600;letter-spacing:.06em">${qShort(queue)}</span></div>`}
+          <div class="p-meta">${meta.join('')}</div>
+          ${tags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${tags.join('')}</div>` : ''}</div>
         <div class="p-actions">
-          <a class="btn-ghost sm" href="${esc(API.statsccLink(p))}" target="_blank" rel="noopener">View on stats.cc ↗</a>
-          ${p.hidden ? '' : '<button class="btn-ghost sm" id="btnRefresh" title="Ask for the newest stats">⟳ Update</button>'}
-          <button class="btn-ghost sm" id="btnShare">Copy link</button>
-        </div></div></section>
-      ${p.hidden ? '' : `<div class="p-nav"><div class="tabs">${TABS.map(([k, l]) => `<a href="${playerHref(plat, p.name, k)}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>
-        ${tab === 'seasons' || tab === 'matches' ? '' : `<div class="tabs" id="queueTabs"><button data-q="solo" class="${getQueue() === 'solo' ? 'on' : ''}">Solo/Duo</button><button data-q="flex" class="${getQueue() === 'flex' ? 'on' : ''}">Flex</button></div>`}</div>`}
+          <a class="btn-ghost sm" href="${esc(API.statsccLink(p))}" target="_blank" rel="noopener">${icon('ext')}stats.cc</a>
+          ${p.hidden ? '' : `<button class="btn-ghost sm" id="btnRefresh">${icon('refresh')}<span>Update</span></button>`}
+          <button class="btn-ghost sm" id="btnShare">${icon('link')}Copy link</button>
+        </div></section>
+      ${p.hidden ? '' : `<div class="p-nav"><nav class="utabs" aria-label="Player pages">${TABS.map(([k, l]) => `<a href="${playerHref(plat, p.name, k)}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+        ${tab === 'seasons' || tab === 'matches' ? '' : `<div class="seg" id="queueTabs" role="group" aria-label="Ranked queue"><button data-q="solo" class="${queue === 'solo' ? 'on' : ''}" aria-pressed="${queue === 'solo'}">Solo/Duo</button><button data-q="flex" class="${queue === 'flex' ? 'on' : ''}" aria-pressed="${queue === 'flex'}">Flex</button></div>`}</div>`}
       ${p.sample ? sampleNotice() : ''}
-      <div id="pBody" style="margin-top:16px"></div>
-      <div style="margin-top:18px">${powered(p)}</div>`;
+      <div id="pBody" style="margin-top:${p.hidden ? 16 : 0}px"></div>
+      <div style="margin-top:20px">${powered(p)}</div>`;
+    const on = $('.utabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     $('#btnShare').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)); };
     const rb = $('#btnRefresh');
     if (rb) rb.onclick = async () => {
-      rb.disabled = true; rb.textContent = 'Updating…';
+      rb.disabled = true; rb.lastChild.textContent = 'Updating…';
       try { await API.refresh(p); P = null; await playerPage(plat, name, tab); toast('Stats updated'); }
-      catch (e) { rb.disabled = false; rb.textContent = '⟳ Update'; toast(e.message || 'Couldn\'t update right now'); }
+      catch (e) { rb.disabled = false; rb.lastChild.textContent = 'Update'; toast(e.message || 'Couldn\'t update right now'); }
     };
-    $$('#queueTabs button').forEach(b => b.onclick = () => { store.set('queue', b.dataset.q); playerPage(plat, name, tab); });
+    $$('#queueTabs button').forEach(bt => bt.onclick = () => { store.set('queue', bt.dataset.q); playerPage(plat, name, tab); });
     const body = $('#pBody');
     if (p.hidden) { body.innerHTML = `<div class="empty"><div class="big">This profile is private</div><p>${esc(p.name)} hides their stats, so Topfrag shows nothing more. Players in streamer mode stay hidden too.</p></div>`; return; }
-    const queue = getQueue();
+    getHist(p).then(h => { const lp = $('#lastPlayed'); if (lp && stillOn(p) && h && h[0] && h[0].endedAt) { lp.textContent = 'Last played ' + ago(h[0].endedAt); lp.hidden = false; } }).catch(() => {});
     addFlag(p, queue);
     try {
       if (tab === 'overview') await overview(body, p, queue);
@@ -326,123 +399,175 @@
       else if (tab === 'matches') await matchesTab(body, p);
       else if (tab === 'seasons') seasonsTab(body, p);
       else if (tab === 'encounters') await encountersTab(body, p, queue);
-    } catch (e) { body.innerHTML = errorBox(e, true); const b = $('[data-retry]', body); if (b) b.onclick = () => playerPage(plat, name, tab); }
+    } catch (e) { body.innerHTML = errorBox(e, true); const bt = $('[data-retry]', body); if (bt) bt.onclick = () => playerPage(plat, name, tab); }
   }
   const stillOn = p => P && P.p === p;
 
   async function getHist(p) {
     if (P && P.p === p && P.hist) return P.hist;
-    const h = await API.history(p, 20);
+    if (P && P.p === p && P.histJob) return P.histJob;
+    const job = API.history(p, 20);
+    if (P && P.p === p) P.histJob = job;
+    const h = await job;
     if (P && P.p === p) P.hist = h;
     return h;
   }
 
-  function rankCard(board, queue, main) {
-    const has = board && board.played;
-    const r = has ? board.rank : TF.rankFromRP(0, 0), pk = has ? board.peak : null;
-    const t = r.tier !== 'Champion' && r.tier !== 'Unranked' ? TF.TIERS.find(x => x.name === r.tier) : null;
-    const into = t ? ((board.rp - t.min) % 100) : null;
-    return `<div class="card rank-card" style="--glow:${r.color}26">
-      <div class="card-h"><h2>${qName(queue)}</h2>${board && board.position ? `<span class="tag acc">#${int(board.position)}</span>` : ''}</div>
-      <div class="rank-main">${emblem(r, main ? 78 : 58)}<div><div class="rank-name" style="color:${r.color}">${esc(has ? r.name : 'Unranked')}</div>${has ? `<div class="rank-rp tnum">${int(board.rp)} RP</div>` : '<div class="dim sm" style="margin-top:4px">No ranked games this season</div>'}</div></div>
-      ${t ? `<div style="margin-top:14px"><div class="row" style="display:flex;justify-content:space-between" ><span class="muted xs">Next division</span><span class="muted xs tnum">${into}/100</span></div><div class="bar" style="margin-top:6px"><i style="width:${into}%"></i></div></div>` : ''}
-      ${has ? `<div class="peak">${emblem(pk, 30)}<div><div class="muted xs">SEASON PEAK</div><b>${esc(pk.name)}</b> <span class="dim sm tnum">${int(board.maxRp)} RP</span></div><div style="margin-left:auto;text-align:right"><div class="muted xs">RECORD</div><b class="tnum"><span class="win">${int(board.wins)}W</span> <span class="loss">${int(board.losses)}L</span></b></div></div>` : ''}
+  // The next division up and how far away it is. Champion I is the top.
+  function nextStep(b) {
+    if (!played(b) || b.rank.tier === 'Unranked') return null;
+    const rp = b.rp;
+    if (b.rank.tier === 'Champion' && rp >= 4900) return { top: true };
+    const target = Math.max(1000, (Math.floor(rp / 100) + 1) * 100);
+    return { need: target - rp, name: TF.rankFromRP(target, 1).name, into: rp >= 1000 ? rp % 100 : 0 };
+  }
+  function rankCard(b, queue) {
+    const has = played(b);
+    const r = has ? b.rank : TF.rankFromRP(0, 0), pk = has ? b.peak : null, nx = nextStep(b);
+    return `<section class="card rank-card o-rank" style="--tier:${r.color}">
+      <div class="card-h"><h2>${qName(queue)}</h2>${b && b.position ? `<span class="tag">#${int(b.position)} on the board</span>` : ''}</div>
+      <div class="rank-main">${emblem(r, 80)}<div><div class="rank-name" style="color:${r.color}">${esc(has ? r.name : 'Unranked')}</div>${has ? `<div class="rank-rp tnum">${int(b.rp)} RP</div>` : '<div class="dim sm" style="margin-top:4px">No ranked games this season</div>'}</div></div>
+      ${nx && !nx.top ? `<div class="next"><div class="row"><span><b class="tnum">${int(nx.need)} RP</b> <span class="dim">to ${esc(nx.name)}</span></span><span class="muted tnum">${nx.into}/100</span></div><div class="bar" role="img" aria-label="${nx.into} of 100 RP into this division"><i style="width:${nx.into}%"></i></div></div>` : ''}
+      ${nx && nx.top ? `<div class="next dim sm">Top division${b.position ? `, #${int(b.position)} on the leaderboard` : ''}.</div>` : ''}
+      ${has ? `<div class="peak">${emblem(pk, 32)}<div><div class="label">Season peak</div><b>${esc(pk.name)}</b> <span class="dim sm tnum">${int(b.maxRp)} RP</span></div><div style="margin-left:auto;text-align:right"><div class="label">Record</div><b class="tnum"><span class="win">${int(b.wins)}W</span> <span class="loss">${int(b.losses)}L</span>${b.abandons ? ` <span class="muted">${int(b.abandons)}A</span>` : ''}</b></div></div>` : ''}
+    </section>`;
+  }
+  // Totals from the operator list: kills per round, headshot share and opening duels.
+  function opTotals(ops) {
+    const t = { kills: 0, rounds: 0, hsK: 0, hsKills: 0, oK: 0, oD: 0 };
+    for (const o of ops || []) {
+      t.kills += o.kills; t.rounds += o.rounds; t.oK += o.openingKills || 0; t.oD += o.openingDeaths || 0;
+      if (o.hsPct != null) { t.hsK += o.hsPct * o.kills; t.hsKills += o.kills; }
+    }
+    return { kpr: t.rounds ? t.kills / t.rounds : null, rounds: t.rounds, hs: t.hsKills ? t.hsK / t.hsKills : null, oK: t.oK, oD: t.oD, entry: t.oK + t.oD ? t.oK / (t.oK + t.oD) : null };
+  }
+  function statTiles(b, s, queue) {
+    const T = (k, v, sub, cls) => `<div class="stat"><div class="k">${k}</div><div class="v tnum ${cls || ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+    const o = opTotals(s.ops), from = s.opsFrom && s.opsFrom !== queue ? (s.opsFrom === 'any' ? 'all ranked' : qShort(s.opsFrom)) : '';
+    const note = x => from ? `${x} · ${from}` : x;
+    if (!played(b)) return `<div class="stats o-stats">${T('K/D', '–')}${T('Win %', '–')}${T('Kills / round', '–')}${T('Headshot %', '–')}${T('Entry %', '–')}${T('W-L-A', '0-0-0')}</div>`;
+    return `<div class="stats o-stats">
+      ${T('K/D', kd(b.kd), `${int(b.kills)} K · ${int(b.deaths)} D`, kdClass(b.kd))}
+      ${T('Win %', pct(b.wr), `${int(b.matches)} matches`, b.wr >= 0.55 ? 'win' : b.wr < 0.45 ? 'loss' : '')}
+      ${T('Kills / round', o.kpr == null ? '–' : o.kpr.toFixed(2), o.rounds ? note(`${int(o.rounds)} rounds`) : '')}
+      ${T('Headshot %', pct100(o.hs, 0), o.hs == null ? '' : note('of kills'))}
+      ${T('Entry %', pct(o.entry, 0), o.oK + o.oD ? note(`${int(o.oK)} won, ${int(o.oD)} lost`) : 'opening duels')}
+      ${T('W-L-A', `${int(b.wins)}-${int(b.losses)}-${int(b.abandons)}`, b.abandons ? `${int(b.abandons)} abandoned` : 'no abandons')}
     </div>`;
   }
-  function statTiles(b) {
-    const T = (k, v, s, cls) => `<div class="stat"><div class="k">${k}</div><div class="v tnum ${cls || ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
-    if (!b || !b.played) return `<div class="stats">${T('K/D', '–')}${T('Win rate', '–')}${T('Kills / match', '–')}${T('Matches', '0')}</div>`;
-    return `<div class="stats">${T('K/D', kd(b.kd), `${int(b.kills)} K · ${int(b.deaths)} D`, kdClass(b.kd))}${T('Win rate', pct(b.wr), `${int(b.wins)} W · ${int(b.losses)} L`, b.wr >= 0.55 ? 'win' : b.wr < 0.45 ? 'loss' : '')}${T('Kills / match', b.kpm == null ? '–' : b.kpm.toFixed(2))}${T('Matches', int(b.matches), b.abandons ? `${int(b.abandons)} abandoned` : 'this season')}</div>`;
-  }
-  function opBadge(o) { return `<span class="op-badge ${o.side || 'atk'}">${esc(String(o.name).slice(0, 2).toUpperCase())}</span>`; }
+  function opBadge(o, cls) { return `<span class="op-badge ${o.side || 'atk'} ${cls || ''}" aria-hidden="true">${esc(String(o.name).slice(0, 2).toUpperCase())}</span>`; }
   function opCard(o, what) {
-    return `<div class="op">${opBadge(o)}<div style="min-width:0"><b>${esc(o.name)}</b><span class="dim xs tnum">${what === 'pick' ? `${pct(o.share, 0)} picks · ${int(o.rounds)} rounds` : `${kd(o.kd)} K/D · ${pct100(o.winPct, 0)} WR`}</span></div></div>`;
+    return `<div class="op">${opBadge(o)}<div style="min-width:0"><b>${esc(o.name)}</b><span class="dim xs tnum">${what === 'pick' ? `${pct(o.share, 0)} of rounds · ${int(o.rounds)} rounds` : `${kd(o.kd)} K/D · ${pct100(o.winPct, 0)} win`}</span></div></div>`;
   }
-  function sparkRP(hist, board, queue) {
+  const sideLabel = sd => `<div class="side-label"><span class="dot" style="background:var(--${sd})"></span><span class="label">${sd === 'atk' ? 'Attack' : 'Defense'}</span></div>`;
+  function sparkRP(hist, b, queue, width) {
     const list = (hist || []).filter(m => m.queue === queue && m.rpDelta != null).slice(0, 20);
-    if (list.length < 2 || !board || !board.played) return '';
-    const pts = [board.rp]; for (const m of list) pts.push(pts[pts.length - 1] - m.rpDelta);
+    if (list.length < 2 || !played(b)) return '';
+    const pts = [b.rp]; for (const m of list) pts.push(pts[pts.length - 1] - m.rpDelta);
     pts.reverse();
-    const W = 560, H = 110, pad = 8, lo = Math.min(...pts), hi = Math.max(...pts), span = Math.max(1, hi - lo);
+    const W = Math.max(280, width || 560), H = 110, pad = 8, lo = Math.min(...pts), hi = Math.max(...pts), span = Math.max(1, hi - lo);
     const xy = pts.map((v, i) => [pad + i * (W - 2 * pad) / (pts.length - 1), pad + (H - 2 * pad) * (1 - (v - lo) / span)]);
     const d = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-    const net = pts[pts.length - 1] - pts[0];
-    return `<div class="chart"><div class="row" style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="muted xs">RP OVER LAST ${list.length} ${qShort(queue).toUpperCase()} MATCHES</span><b class="tnum ${net >= 0 ? 'win' : 'loss'}">${signed(net)} RP</b></div>
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:110px"><defs><linearGradient id="rpf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19D3C5" stop-opacity=".35"/><stop offset="1" stop-color="#19D3C5" stop-opacity="0"/></linearGradient></defs>
-      <path d="${d} L${xy[xy.length - 1][0]} ${H} L${xy[0][0]} ${H} Z" fill="url(#rpf)"/><path d="${d}" fill="none" stroke="#19D3C5" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-      ${xy.map((p, i) => i ? `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${list[list.length - i].rpDelta >= 0 ? '#4BE08A' : '#FF5C7A'}"/>` : '').join('')}</svg></div>`;
+    const net = pts[pts.length - 1] - pts[0], line = cssVar('--text') || '#F4F7F8', win = cssVar('--win'), loss = cssVar('--loss');
+    return `<div class="chart"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="label">RP over the last ${list.length} ${qShort(queue)} matches</span><b class="tnum ${net >= 0 ? 'win' : 'loss'}">${signed(net)} RP</b></div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="RP went ${net >= 0 ? 'up' : 'down'} ${Math.abs(Math.round(net))} over ${list.length} matches"><defs><linearGradient id="rpf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${line}" stop-opacity=".14"/><stop offset="1" stop-color="${line}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${d} L${xy[xy.length - 1][0]} ${H} L${xy[0][0]} ${H} Z" fill="url(#rpf)"/><path d="${d}" fill="none" stroke="${line}" stroke-width="2" stroke-linejoin="round"/>
+      ${xy.map((p, i) => i ? `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${list[list.length - i].rpDelta >= 0 ? win : loss}"/>` : '').join('')}</svg></div>`;
   }
   function formStrip(hist, queue) {
     const list = (hist || []).filter(m => !queue || m.queue === queue).slice(0, 20);
     if (!list.length) return '<div class="muted sm">No recent matches in this queue.</div>';
-    return `<div class="form">${list.slice().reverse().map(m => `<i class="${m.outcome === 'win' ? 'w' : m.outcome === 'loss' ? 'l' : 'd'}" title="${esc(m.map)} · ${m.outcome}">${m.outcome === 'win' ? 'W' : m.outcome === 'loss' ? 'L' : '–'}</i>`).join('')}</div>`;
+    const w = list.filter(m => m.outcome === 'win').length, l = list.filter(m => m.outcome === 'loss').length;
+    return `<div class="form" role="img" aria-label="Last ${list.length}: ${w} wins, ${l} losses">${list.slice().reverse().map(m => `<i class="${m.outcome === 'win' ? 'w' : m.outcome === 'loss' ? 'l' : 'd'}" title="${esc(m.map)} · ${m.outcome === 'left' ? 'abandoned' : m.outcome}">${m.outcome === 'win' ? 'W' : m.outcome === 'loss' ? 'L' : m.outcome === 'left' ? 'A' : '–'}</i>`).join('')}</div>`;
   }
   function matchRow(m, p) {
-    const href = `#/m/${encodeURIComponent(m.id)}?me=${encodeURIComponent(p.profileId || '')}&n=${encodeURIComponent(p.name)}&pl=${p.platform}`;
-    const rw = m.roundWins, rl = m.roundLosses;
+    const href = `#/m/${encodeURIComponent(m.id)}?me=${encodeURIComponent(p.profileId || '')}&n=${encodeURIComponent(p.name)}&pl=${p.platform}&o=${m.outcome}&s=${m.roundWins}-${m.roundLosses}`;
     const mkd = m.deaths ? m.kills / m.deaths : m.kills;
-    return `<a class="match ${m.outcome}" href="${href}"><span class="edge"></span>
-      <div><div class="mmap">${esc(m.map)}</div><div class="muted xs">${m.queue === 'other' ? esc(m.playlist || 'Match') : qName(m.queue)} · ${esc(ago(m.endedAt))}</div></div>
-      <div class="score tnum"><span class="${m.outcome === 'win' ? 'win' : ''}">${rw}</span><span class="muted"> : </span><span class="${m.outcome === 'loss' ? 'loss' : ''}">${rl}</span></div>
-      <div class="kd tnum"><b>${m.kills} / ${m.deaths} / ${m.assists}</b><div class="muted xs">${kd(mkd)} K/D</div></div>
+    const hs = m.headshots != null && m.kills ? Math.round(100 * m.headshots / m.kills) : null;
+    const q = m.queue === 'other' ? esc(m.playlist || 'Match') : qShort(m.queue);
+    const res = m.outcome === 'win' ? 'Win' : m.outcome === 'loss' ? 'Loss' : m.outcome === 'left' ? 'Abandoned' : 'Draw';
+    return `<a class="match ${m.outcome}" href="${href}" aria-label="${esc(m.map)}, ${res}, ${m.roundWins} to ${m.roundLosses}, ${m.kills} kills ${m.deaths} deaths"><span class="edge"></span>
+      <div><div class="mmap">${esc(m.map)}${m.outcome === 'left' ? ' <span class="tag">Abandoned</span>' : ''}</div><div class="muted xs">${q} · ${esc(ago(m.endedAt))}<span class="kda-s"> · ${m.kills}/${m.deaths}/${m.assists}</span></div></div>
+      <div class="score tnum"><span class="${m.outcome === 'win' ? 'win' : ''}">${m.roundWins}</span><span class="muted"> : </span><span class="${m.outcome === 'loss' ? 'loss' : ''}">${m.roundLosses}</span></div>
+      <div class="kd tnum"><b>${m.kills} / ${m.deaths} / ${m.assists}</b><div class="muted xs">${kd(mkd)} K/D${hs != null ? ` · ${hs}% HS` : ''}</div></div>
       <div class="rp-d tnum ${m.rpDelta > 0 ? 'win' : m.rpDelta < 0 ? 'loss' : 'muted'}">${m.rpDelta == null ? '' : signed(m.rpDelta)}</div></a>`;
+  }
+  function peakEver(p) {
+    let best = null;
+    for (const x of p.seasons || []) for (const q of ['solo', 'flex']) { const b = x[q]; if (played(b) && (!best || b.maxRp > best.b.maxRp)) best = { b, code: x.code, q }; }
+    return best;
   }
 
   async function overview(body, p, queue) {
     body.innerHTML = `<div class="side-grid"><div class="stack">${skel(300)}</div><div class="stack">${skel(110)}${skel(200)}${skel(240)}</div></div>`;
-    const [_, hist] = await Promise.all([API.queueData(p, queue), getHist(p).catch(() => [])]);
+    const [, hist] = await Promise.all([API.queueData(p, queue), getHist(p).catch(() => [])]);
     if (!stillOn(p)) return;
-    const s = TF.summarize(p, queue), b = p.modes[queue], other = queue === 'solo' ? 'flex' : 'solo';
-    const ob = p.modes[other];
-    const seasons = (p.seasons || []).slice(1, 5);
-    const opsNote = s.opsFrom && s.opsFrom !== queue ? `<span class="muted xs">${s.opsFrom === 'any' ? 'all ranked' : qShort(s.opsFrom)}</span>` : '';
+    const s = TF.summarize(p, queue), b = p.modes[queue], oq = other(queue), ob = p.modes[oq];
+    const seasons = (p.seasons || []).slice(1, 5), life = p.lifetime, pe = peakEver(p);
+    const opsNote = s.opsFrom && s.opsFrom !== queue ? `<span class="muted xs" style="text-transform:none;letter-spacing:0">from ${s.opsFrom === 'any' ? 'all ranked' : qShort(s.opsFrom)}</span>` : '';
+    const inQ = (hist || []).filter(m => m.queue === queue), latest = (inQ.length ? inQ : hist || []).slice(0, 5);
+    const pool = s.ops && s.ops.length ? { atk: BANS.pool([{ name: p.name, ops: s.ops, board: b, threat: s.threat }], [], 'atk'), def: BANS.pool([{ name: p.name, ops: s.ops, board: b, threat: s.threat }], [], 'def') } : null;
+    const banList = sd => (pool[sd] || []).sort((x, y) => y.danger - x.danger).slice(0, 2);
+    const banLine = (e, sd) => { const t = e.by[0]; return `<div class="op">${opBadge({ name: e.op, side: sd })}<div style="min-width:0"><b>${esc(e.op)}</b><span class="dim xs tnum">${t ? `${Math.round(t.share * 100)}% of ${sd === 'atk' ? 'attack' : 'defense'} rounds · ${t.kd.toFixed(2)} K/D` : ''}</span></div></div>`; };
+    const width = Math.max(280, (body.clientWidth || 800) - (window.innerWidth > 1040 ? 400 : 40));
     body.innerHTML = `<div class="side-grid fade">
       <div class="stack">
-        ${rankCard(b, queue, true)}
-        <a class="card" href="#" id="otherQ" style="display:flex;gap:12px;align-items:center">${emblem(ob && ob.played ? ob.rank : null, 42)}<div><div class="muted xs">${qName(other).toUpperCase()}</div><b>${ob && ob.played ? esc(ob.rank.name) + ` <span class="dim tnum">${int(ob.rp)} RP</span>` : 'Unranked'}</b></div><span class="muted" style="margin-left:auto">→</span></a>
-        ${seasons.length ? `<div class="card"><div class="card-h"><h2>Past seasons</h2><a class="btn-ghost sm" href="${playerHref(p.platform, p.name, 'seasons')}">All</a></div>${seasons.map(x => { const bb = x[queue] || x[other]; return `<div class="season-cell" style="padding:7px 0">${emblem(bb && bb.played ? bb.peak : null, 32)}<div><b>${esc(x.code)}</b> <span class="muted xs">${esc(x.name)}</span><div class="dim sm">${bb && bb.played ? `${esc(bb.peak.name)} peak · ${kd(bb.kd)} K/D` : 'Not played'}</div></div></div>`; }).join('')}</div>` : ''}
+        ${rankCard(b, queue)}
+        <a class="card o-other" href="#" id="otherQ" style="display:flex;gap:12px;align-items:center">${emblem(played(ob) ? ob.rank : null, 44)}<div><div class="label">${qName(oq)}</div><b>${played(ob) ? esc(ob.rank.name) + ` <span class="dim tnum">${int(ob.rp)} RP</span>` : 'Unranked'}</b></div><span class="more" style="margin-left:auto">Show ${icon('right')}</span></a>
+        ${life || pe ? `<section class="card o-life"><div class="card-h"><h2>Career</h2></div>
+          ${pe ? `<div class="mini">${emblem(pe.b.peak, 40)}<div><div class="label">Peak ever</div><b>${esc(pe.b.peak.name)}</b> <span class="dim sm tnum">${int(pe.b.maxRp)} RP · ${esc(pe.code)} ${qShort(pe.q)}</span></div></div>` : ''}
+          ${life ? `<div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:${pe ? 14 : 0}px"><div class="stat" style="padding:10px 12px"><div class="k">Ranked K/D</div><div class="v tnum" style="font-size:24px">${kd(life.kd)}</div></div><div class="stat" style="padding:10px 12px"><div class="k">Matches</div><div class="v tnum" style="font-size:24px">${int(life.matches)}</div></div><div class="stat" style="padding:10px 12px"><div class="k">Seasons</div><div class="v tnum" style="font-size:24px">${int(life.seasons)}</div></div></div>` : ''}
+        </section>` : ''}
+        ${seasons.length ? `<section class="card o-seasons"><div class="card-h"><h2>Past seasons</h2><a class="more" href="${playerHref(p.platform, p.name, 'seasons')}">All ${icon('right')}</a></div>${seasons.map(x => { const bb = played(x[queue]) ? x[queue] : x[oq]; const which = played(x[queue]) ? '' : played(x[oq]) ? ` · ${qShort(oq)}` : ''; return `<div class="season-cell" style="padding:7px 0">${emblem(played(bb) ? bb.peak : null, 34)}<div><b>Season ${esc(x.code)}</b> <span class="muted xs">${esc(x.name)}</span><div class="dim sm">${played(bb) ? `${esc(bb.peak.name)} peak · ${kd(bb.kd)} K/D${which}` : 'Not played'}</div></div></div>`; }).join('')}</section>` : ''}
       </div>
       <div class="stack">
-        ${statTiles(b)}
-        <div class="card"><div class="card-h"><h2>Recent form</h2><a class="btn-ghost sm" href="${playerHref(p.platform, p.name, 'matches')}">All matches</a></div>${formStrip(hist, queue)}<div style="margin-top:14px">${sparkRP(hist, b, queue)}</div></div>
-        <div class="card"><div class="card-h"><h2>Mains ${opsNote}</h2><a class="btn-ghost sm" href="${playerHref(p.platform, p.name, 'operators')}">All operators</a></div>
-          ${s.mainsAtk.length || s.mainsDef.length ? `<div class="muted xs" style="margin-bottom:8px">ATTACK</div><div class="ops-top">${s.mainsAtk.map(o => opCard(o, 'pick')).join('') || '<span class="muted sm">No attack rounds</span>'}</div>
-          <div class="muted xs" style="margin:14px 0 8px">DEFENSE</div><div class="ops-top">${s.mainsDef.map(o => opCard(o, 'pick')).join('') || '<span class="muted sm">No defense rounds</span>'}</div>` : '<div class="muted sm">No operator stats for this queue yet.</div>'}
-        </div>
-        <div class="card"><div class="card-h"><h2>Maps</h2><a class="btn-ghost sm" href="${playerHref(p.platform, p.name, 'maps')}">All maps</a></div>${mapCallouts(s)}</div>
-        <div class="card"><div class="card-h"><h2>Latest matches</h2></div>${(hist || []).slice(0, 5).map(m => matchRow(m, p)).join('') || '<div class="muted sm">No recent matches.</div>'}</div>
+        ${statTiles(b, s, queue)}
+        <section class="card o-form"><div class="card-h"><h2>Recent form</h2><a class="more" href="${playerHref(p.platform, p.name, 'matches')}">All matches ${icon('right')}</a></div>${formStrip(hist, queue)}<div style="margin-top:16px">${sparkRP(hist, b, queue, width)}</div></section>
+        <section class="card o-mains"><div class="card-h"><h2>Mains ${opsNote}</h2><a class="more" href="${playerHref(p.platform, p.name, 'operators')}">All operators ${icon('right')}</a></div>
+          ${s.mainsAtk.length || s.mainsDef.length ? `${sideLabel('atk')}<div class="ops-top">${s.mainsAtk.map(o => opCard(o, 'pick')).join('') || '<span class="muted sm">No attack rounds</span>'}</div>
+          <div style="height:16px"></div>${sideLabel('def')}<div class="ops-top">${s.mainsDef.map(o => opCard(o, 'pick')).join('') || '<span class="muted sm">No defense rounds</span>'}</div>` : '<div class="muted sm">No operator stats for this queue yet.</div>'}
+        </section>
+        ${pool && (pool.atk.length || pool.def.length) ? `<section class="card o-bans"><div class="card-h"><h2>Bans against ${esc(p.name)}</h2><a class="more" href="#/bans?e=${encodeURIComponent(p.name)}&pl=${p.platform}&q=${queue}">Plan for the whole team ${icon('right')}</a></div>
+          <div class="grid g2"><div>${sideLabel('atk')}<div class="muted xs" style="margin:-4px 0 8px">When you defend</div><div class="grid" style="gap:8px">${banList('atk').map(e => banLine(e, 'atk')).join('') || '<span class="muted sm">Not enough attack rounds</span>'}</div></div>
+          <div>${sideLabel('def')}<div class="muted xs" style="margin:-4px 0 8px">When you attack</div><div class="grid" style="gap:8px">${banList('def').map(e => banLine(e, 'def')).join('') || '<span class="muted sm">Not enough defense rounds</span>'}</div></div></div></section>` : ''}
+        <section class="card o-maps"><div class="card-h"><h2>Maps</h2><a class="more" href="${playerHref(p.platform, p.name, 'maps')}">All maps ${icon('right')}</a></div>${mapCallouts(s)}</section>
+        <section class="card o-matches"><div class="card-h"><h2>Latest matches${inQ.length ? ' · ' + qShort(queue) : ''}</h2></div>${latest.map(m => matchRow(m, p)).join('') || '<div class="muted sm">No recent matches.</div>'}</section>
       </div></div>`;
-    $('#otherQ').onclick = ev => { ev.preventDefault(); store.set('queue', other); playerPage(p.platform, p.name, 'overview'); };
+    $('#otherQ').onclick = ev => { ev.preventDefault(); store.set('queue', oq); playerPage(p.platform, p.name, 'overview'); };
   }
   function mapCallouts(s) {
     if (!s.bestMaps.length && !s.worstMaps.length) return '<div class="muted sm">Not enough games on any map yet.</div>';
-    const c = (m, good) => `<div class="callout"><div class="big ${good ? 'win' : 'loss'} tnum">${pct(m.wr, 0)}</div><div><b>${esc(m.map)}</b><div class="muted xs">${m.wins}W ${m.losses}L · ${kd(m.kd)} K/D</div></div><span class="tag ${good ? 'acc' : 'coral'}" style="margin-left:auto">${good ? 'Best' : 'Worst'}</span></div>`;
+    const c = (m, good) => `<div class="callout"><div class="big ${good ? 'win' : 'loss'} tnum">${pct(m.wr, 0)}</div><div style="min-width:0"><b>${esc(m.map)}</b><div class="muted xs">${m.wins}W ${m.losses}L · ${kd(m.kd)} K/D</div></div><span class="tag ${good ? 'win' : 'loss'}" style="margin-left:auto">${good ? 'Best' : 'Worst'}</span></div>`;
     return `<div class="grid g2">${s.bestMaps.map(m => c(m, true)).join('')}${s.worstMaps.map(m => c(m, false)).join('')}</div>`;
   }
 
   // Operators tab
   const opSort = { key: 'rounds', dir: -1 };
+  let opMin = 0;
   async function operatorsTab(body, p, queue) {
     body.innerHTML = skel(500);
     await API.queueData(p, queue); if (!stillOn(p)) return;
     const s = TF.summarize(p, queue);
     const draw = () => {
       const side = (sd, title) => {
-        const list = s.ops.filter(o => o.side === sd);
-        const total = list.reduce((a, o) => a + o.rounds, 0) || 1;
-        list.forEach(o => { o.pick = o.rounds / total; });
+        const all = s.ops.filter(o => o.side === sd);
+        const total = all.reduce((a, o) => a + o.rounds, 0) || 1;
+        all.forEach(o => { o.pick = o.rounds / total; o.entryPct = o.openingKills + o.openingDeaths ? o.openingKills / (o.openingKills + o.openingDeaths) : null; o.entryNet = o.openingKills - o.openingDeaths; });
+        const list = all.filter(o => o.rounds >= opMin);
         list.sort((a, b) => ((a[opSort.key] == null ? -1 : a[opSort.key]) - (b[opSort.key] == null ? -1 : b[opSort.key])) * opSort.dir);
-        const th = (k, l) => `<th class="r sort ${opSort.key === k ? 'sorted' : ''}" data-k="${k}">${l}${opSort.key === k ? (opSort.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
-        return `<div class="card"><div class="card-h"><h2>${title}</h2><span class="muted xs">${int(total)} rounds</span></div>
-          ${list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Operator</th>${th('rounds', 'Rounds')}${th('pick', 'Pick')}${th('kd', 'K/D')}${th('winPct', 'Win')}${th('hsPct', 'HS')}${th('kpr', 'Kills/rd')}<th class="r">Opening K–D</th></tr></thead><tbody>
-          ${list.map(o => `<tr><td><span class="name-cell">${opBadge(o)}${esc(o.name)}</span></td><td class="r tnum">${int(o.rounds)}</td><td class="r tnum"><div style="display:flex;gap:8px;align-items:center;justify-content:flex-end"><div class="bar" style="width:60px"><i style="width:${Math.round(o.pick * 100)}%"></i></div>${pct(o.pick, 0)}</div></td><td class="r tnum ${kdClass(o.kd)}">${kd(o.kd)}</td><td class="r tnum">${pct100(o.winPct, 0)}</td><td class="r tnum">${pct100(o.hsPct, 0)}</td><td class="r tnum">${o.kpr == null ? '–' : o.kpr.toFixed(2)}</td><td class="r tnum dim">${o.openingKills || o.openingDeaths ? `${o.openingKills}–${o.openingDeaths}` : '–'}</td></tr>`).join('')}
-          </tbody></table></div>` : '<div class="muted sm">No rounds on this side.</div>'}</div>`;
+        const th = (k, l, cls, tip) => `<th class="r ${cls || ''} ${opSort.key === k ? 'sorted' : ''}" aria-sort="${opSort.key === k ? (opSort.dir < 0 ? 'descending' : 'ascending') : 'none'}"><button data-k="${k}" ${tip ? `title="${tip}"` : ''}>${l}${opSort.key === k ? icon(opSort.dir < 0 ? 'down' : 'up') : ''}</button></th>`;
+        return `<section class="card"><div class="card-h"><h2 style="display:flex;align-items:center;gap:8px"><span class="dot" style="width:8px;height:8px;border-radius:2px;background:var(--${sd})"></span>${title}</h2><span class="muted xs">${int(total)} rounds</span></div>
+          ${list.length ? tbl(title, `<table class="t"><thead><tr><th>Operator</th>${th('rounds', 'Rounds')}${th('pick', 'Pick %')}${th('kd', 'K/D')}${th('winPct', 'Win %')}${th('hsPct', 'HS %', 'hide-sm', 'Share of kills that were headshots')}${th('kpr', 'KPR', 'hide-sm', 'Kills per round')}${th('entryNet', 'Entry K–D', 'hide-sm', 'Opening kills and opening deaths')}${th('entryPct', 'Entry %', 'hide-sm', 'Opening duels won')}</tr></thead><tbody>
+          ${list.map(o => `<tr class="${o.rounds < 10 ? 'thin' : ''}"><td><span class="name-cell">${opBadge(o, 'sm')}${esc(o.name)}</span></td><td class="r tnum">${int(o.rounds)}</td><td class="r tnum"><div style="display:flex;gap:8px;align-items:center;justify-content:flex-end"><div class="bar" style="width:56px" aria-hidden="true"><i style="width:${Math.round(o.pick * 100)}%;background:var(--${sd})"></i></div>${pct(o.pick, 0)}</div></td><td class="r tnum ${kdClass(o.kd)}">${kd(o.kd)}</td><td class="r tnum">${pct100(o.winPct, 0)}</td><td class="r tnum hide-sm">${pct100(o.hsPct, 0)}</td><td class="r tnum hide-sm">${o.kpr == null ? '–' : o.kpr.toFixed(2)}</td><td class="r tnum dim hide-sm">${o.openingKills || o.openingDeaths ? `${o.openingKills}–${o.openingDeaths}` : '–'}</td><td class="r tnum hide-sm">${pct(o.entryPct, 0)}</td></tr>`).join('')}
+          </tbody></table>`) : `<div class="muted sm">${all.length ? 'No operator with that many rounds.' : 'No rounds on this side.'}</div>`}</section>`;
       };
       body.innerHTML = `<div class="grid fade">${s.opsFrom && s.opsFrom !== queue ? `<div class="notice">No ${qShort(queue)} operator stats, so these are from ${s.opsFrom === 'any' ? 'all ranked games' : qShort(s.opsFrom)}.</div>` : ''}
-        <div class="grid g2"><div class="card"><div class="card-h"><h2>Best on attack</h2></div><div class="grid">${s.bestAtk.map(o => opCard(o, 'perf')).join('') || '<span class="muted sm">Needs 5+ rounds</span>'}</div></div>
-        <div class="card"><div class="card-h"><h2>Best on defense</h2></div><div class="grid">${s.bestDef.map(o => opCard(o, 'perf')).join('') || '<span class="muted sm">Needs 5+ rounds</span>'}</div></div></div>
+        <div class="grid g2"><section class="card"><div class="card-h"><h2>Best on attack</h2><span class="muted xs">5+ rounds</span></div><div class="grid" style="gap:8px">${s.bestAtk.map(o => opCard(o, 'perf')).join('') || '<span class="muted sm">Needs 5+ rounds</span>'}</div></section>
+        <section class="card"><div class="card-h"><h2>Best on defense</h2><span class="muted xs">5+ rounds</span></div><div class="grid" style="gap:8px">${s.bestDef.map(o => opCard(o, 'perf')).join('') || '<span class="muted sm">Needs 5+ rounds</span>'}</div></section></div>
+        <div class="filters" style="margin:0"><span class="label">Show operators with</span><div class="seg" id="opMin" role="group" aria-label="Minimum rounds">${[0, 10, 25, 50].map(n => `<button data-n="${n}" class="${opMin === n ? 'on' : ''}" aria-pressed="${opMin === n}">${n ? n + '+ rounds' : 'Any rounds'}</button>`).join('')}</div></div>
         ${side('atk', 'Attackers')}${side('def', 'Defenders')}</div>`;
-      $$('th.sort', body).forEach(th => th.onclick = () => { const k = th.dataset.k; opSort.dir = opSort.key === k ? -opSort.dir : -1; opSort.key = k; draw(); });
+      $$('th button', body).forEach(bt => bt.onclick = () => { const k = bt.dataset.k; opSort.dir = opSort.key === k ? -opSort.dir : -1; opSort.key = k; draw(); const again = $(`th button[data-k="${k}"]`, body); if (again) again.focus(); });
+      $$('#opMin button', body).forEach(bt => bt.onclick = () => { opMin = +bt.dataset.n; draw(); });
     };
     draw();
   }
@@ -452,66 +577,75 @@
     body.innerHTML = skel(500);
     await API.queueData(p, queue); if (!stillOn(p)) return;
     const s = TF.summarize(p, queue);
-    const maps = s.maps.slice().sort((a, b) => (b.wr || 0) - (a.wr || 0) || b.matches - a.matches);
+    const maps = s.maps.slice().sort((a, b) => b.matches - a.matches || (b.wr || 0) - (a.wr || 0));
     const pool = new Set(TF.DEFAULT_POOL.map(TF.mapKey));
-    body.innerHTML = `<div class="grid fade"><div class="card"><div class="card-h"><h2>Strongest and weakest</h2></div>${mapCallouts(s)}</div>
-      <div class="card"><div class="card-h"><h2>All maps · ${qShort(queue)}</h2><span class="muted xs">Line marks 50%</span></div>
-      ${maps.length ? maps.map(m => `<div class="map-row"><div><b>${esc(m.map)}</b>${pool.has(TF.mapKey(m.map)) ? '' : ' <span class="muted xs">off pool</span>'}<div class="muted xs">${m.matches} matches</div></div><div class="wr-bar"><i style="width:${Math.round((m.wr || 0) * 100)}%;background:${wrColor(m.wr)}"></i></div><b class="tnum" style="text-align:right">${pct(m.wr, 0)}</b><span class="mx dim tnum sm" style="text-align:right">${kd(m.kd)} K/D</span></div>`).join('') : '<div class="muted sm">No map stats for this queue yet.</div>'}
-      </div></div>`;
+    body.innerHTML = `<div class="grid fade"><section class="card"><div class="card-h"><h2>Strongest and weakest</h2><span class="muted xs">3+ games</span></div>${mapCallouts(s)}</section>
+      <section class="card"><div class="card-h"><h2>All maps · ${qShort(queue)}</h2><span class="muted xs">Most played first · the line marks 50%</span></div>
+      ${maps.length ? `<div class="map-row" style="padding-top:0"><span class="label">Map</span><span class="label">Win %</span><span class="label wl" style="text-align:right">W–L</span><span class="label" style="text-align:right">Win %</span><span class="label mx" style="text-align:right">K/D</span></div>` + maps.map(m => `<div class="map-row ${m.matches < 3 ? 'thin' : ''}"><div style="min-width:0"><b>${esc(m.map)}</b>${pool.has(TF.mapKey(m.map)) ? '' : ' <span class="muted xs">not in ranked</span>'}<div class="muted xs">${m.matches} ${m.matches === 1 ? 'match' : 'matches'}${m.matches < 3 ? ', too few to judge' : ''}</div></div><div class="wr-bar" aria-hidden="true"><i style="width:${Math.round((m.wr || 0) * 100)}%;background:${wrColor(m.wr)}"></i></div><span class="wl dim tnum sm" style="text-align:right">${m.wins}–${m.losses}</span><b class="tnum" style="text-align:right">${pct(m.wr, 0)}</b><span class="mx dim tnum sm" style="text-align:right">${kd(m.kd)}</span></div>`).join('') : '<div class="muted sm">No map stats for this queue yet.</div>'}
+      </section></div>`;
   }
 
   // Matches tab
+  let matchFilter = 'all';
   async function matchesTab(body, p) {
     body.innerHTML = skel(600);
-    const hist = await getHist(p); if (!stillOn(p)) return;
-    if (!hist.length) { body.innerHTML = '<div class="empty"><div class="big">No matches yet</div><p>Recent matches show here once this player has played.</p></div>'; return; }
-    const w = hist.filter(m => m.outcome === 'win').length, l = hist.filter(m => m.outcome === 'loss').length;
-    const k = hist.reduce((a, m) => a + m.kills, 0), d = hist.reduce((a, m) => a + m.deaths, 0);
-    const rp = hist.filter(m => m.rpDelta != null).reduce((a, m) => a + m.rpDelta, 0);
+    const all = await getHist(p); if (!stillOn(p)) return;
+    if (!all.length) { body.innerHTML = '<div class="empty"><div class="big">No matches yet</div><p>Recent matches show here once this player has played.</p></div>'; return; }
+    const kinds = [['all', 'All'], ['solo', 'Solo/Duo'], ['flex', 'Flex']].concat(all.some(m => m.queue === 'other') ? [['other', 'Other']] : []);
+    if (!kinds.some(k => k[0] === matchFilter)) matchFilter = 'all';
+    const hist = matchFilter === 'all' ? all : all.filter(m => m.queue === matchFilter);
+    const w = hist.filter(m => m.outcome === 'win').length, l = hist.filter(m => m.outcome === 'loss').length, a = hist.filter(m => m.outcome === 'left').length;
+    const k = hist.reduce((x, m) => x + m.kills, 0), d = hist.reduce((x, m) => x + m.deaths, 0);
+    const rp = hist.filter(m => m.rpDelta != null).reduce((x, m) => x + m.rpDelta, 0);
     const groups = []; for (const m of hist) { const lab = dayLabel(m.endedAt); const g = groups[groups.length - 1]; if (g && g.lab === lab) g.list.push(m); else groups.push({ lab, list: [m] }); }
-    body.innerHTML = `<div class="fade"><div class="stats" style="margin-bottom:6px">
-        <div class="stat"><div class="k">Last ${hist.length}</div><div class="v tnum"><span class="win">${w}W</span> <span class="loss">${l}L</span></div></div>
-        <div class="stat"><div class="k">Win rate</div><div class="v tnum">${pct(w + l ? w / (w + l) : null, 0)}</div></div>
-        <div class="stat"><div class="k">K/D</div><div class="v tnum ${kdClass(d ? k / d : null)}">${kd(d ? k / d : k)}</div></div>
-        <div class="stat"><div class="k">RP change</div><div class="v tnum ${rp >= 0 ? 'win' : 'loss'}">${signed(rp)}</div></div></div>
-      ${groups.map(g => { const gw = g.list.filter(m => m.outcome === 'win').length, gl = g.list.filter(m => m.outcome === 'loss').length, gr = g.list.filter(m => m.rpDelta != null).reduce((a, m) => a + m.rpDelta, 0); return `<div class="day"><span>${esc(g.lab)}</span><span>${gw}W ${gl}L${gr ? ` · <span class="${gr > 0 ? 'win' : 'loss'}">${signed(gr)} RP</span>` : ''}</span></div>${g.list.map(m => matchRow(m, p)).join('')}`; }).join('')}</div>`;
+    body.innerHTML = `<div class="fade"><div class="stats s4">
+        <div class="stat"><div class="k">Last ${hist.length}</div><div class="v tnum"><span class="win">${w}W</span> <span class="loss">${l}L</span>${a ? ` <span class="muted">${a}A</span>` : ''}</div></div>
+        <div class="stat"><div class="k">Win %</div><div class="v tnum">${pct(w + l ? w / (w + l) : null, 0)}</div></div>
+        <div class="stat"><div class="k">K/D</div><div class="v tnum ${kdClass(d ? k / d : null)}">${hist.length ? kd(d ? k / d : k) : '–'}</div></div>
+        <div class="stat"><div class="k">RP change</div><div class="v tnum ${rp >= 0 ? 'win' : 'loss'}">${hist.some(m => m.rpDelta != null) ? signed(rp) : '–'}</div></div></div>
+      <div class="filters"><div class="seg" id="mFilter" role="group" aria-label="Show matches from">${kinds.map(([kk, lab]) => `<button data-f="${kk}" class="${matchFilter === kk ? 'on' : ''}" aria-pressed="${matchFilter === kk}">${lab}</button>`).join('')}</div><span class="muted xs">Last ${all.length} matches stats.cc has</span></div>
+      ${hist.length ? groups.map(g => { const gw = g.list.filter(m => m.outcome === 'win').length, gl = g.list.filter(m => m.outcome === 'loss').length, gr = g.list.filter(m => m.rpDelta != null).reduce((x, m) => x + m.rpDelta, 0); return `<h3 class="day"><span>${esc(g.lab)}</span><span>${gw}W ${gl}L${gr ? ` · <span class="${gr > 0 ? 'win' : 'loss'}">${signed(gr)} RP</span>` : ''}</span></h3>${g.list.map(m => matchRow(m, p)).join('')}`; }).join('') : '<div class="empty" style="padding:40px 0"><p>No matches in this playlist among the recent ones.</p></div>'}</div>`;
+    $$('#mFilter button', body).forEach(bt => bt.onclick = () => { matchFilter = bt.dataset.f; matchesTab(body, p); });
   }
 
   // Seasons tab
   function seasonsTab(body, p) {
     const list = p.seasons || [];
     if (!list.length) { body.innerHTML = '<div class="empty"><div class="big">No season history</div><p>Past ranked seasons show here once there are some.</p></div>'; return; }
-    const cell = b => b && b.played ? `<div class="season-cell">${emblem(b.peak, 40)}<div><b>${esc(b.peak.name)}</b> <span class="muted xs">peak</span><div class="dim sm tnum">${int(b.maxRp)} RP · ${kd(b.kd)} K/D · ${pct(b.wr, 0)} WR · ${int(b.matches)} games</div><div class="muted xs">Finished ${esc(b.rank.name)}, ${int(b.rp)} RP</div></div></div>` : '<span class="muted sm">Not played</span>';
-    body.innerHTML = `<div class="grid fade"><div class="card chart"><div class="card-h"><h2>Peak rank by season</h2><span class="xs"><span class="acc">●</span> Solo/Duo &nbsp; <span style="color:var(--violet)">●</span> Flex</span></div>${seasonChart(list)}</div>
-      <div class="card"><div class="season-row" style="padding-top:0"><span class="muted xs">SEASON</span><span class="muted xs">RANKED SOLO/DUO</span><span class="muted xs">RANKED FLEX</span></div>
-      ${list.map(x => `<div class="season-row"><div><b style="font:700 18px var(--head)">${esc(x.code)}</b><div class="muted xs">${esc(x.name)}</div></div>${cell(x.solo)}${cell(x.flex)}</div>`).join('')}</div></div>`;
+    const cell = (b, lab) => `<div class="season-cell"><span class="q-lab label">${lab}</span>${played(b) ? `${emblem(b.peak, 40)}<div style="min-width:0"><b>${esc(b.peak.name)}</b> <span class="muted xs">peak</span><div class="dim sm tnum">${int(b.maxRp)} RP · ${kd(b.kd)} K/D · ${pct(b.wr, 0)} win · ${int(b.matches)} games${b.abandons ? ` · ${int(b.abandons)} abandoned` : ''}</div><div class="muted xs">Finished ${esc(b.rank.name)}, ${int(b.rp)} RP</div></div>` : '<span class="muted sm">Not played</span>'}</div>`;
+    body.innerHTML = `<div class="grid fade"><section class="card chart"><div class="card-h"><h2>Peak rank by season</h2><span class="legend"><span><i style="background:var(--solo)"></i>Solo/Duo</span><span><i style="background:var(--flex)"></i>Flex</span></span></div>${seasonChart(list, body.clientWidth - 40)}</section>
+      <section class="card"><div class="season-row head" style="padding-top:0"><span class="label">Season</span><span class="label">Ranked Solo/Duo</span><span class="label">Ranked Flex</span></div>
+      ${list.map(x => `<div class="season-row"><div><b style="font:700 18px var(--head)">${esc(x.code)}</b><div class="muted xs">${esc(x.name)}</div></div>${cell(x.solo, 'Solo/Duo')}${cell(x.flex, 'Flex')}</div>`).join('')}</section></div>`;
   }
-  function seasonChart(list) {
-    const s = list.slice().reverse();
-    if (s.length < 2) return '<div class="muted sm">Needs two seasons or more.</div>';
-    const W = 760, H = 220, L = 40, R = 14, T = 14, B = 30;
-    const vals = s.flatMap(x => [x.solo, x.flex]).filter(b => b && b.played).map(b => b.maxRp);
+  // Ranked 2.0 started in Y7S4 (season 28); RP before that isn't comparable, so the chart starts there.
+  const CHART_FROM = 28;
+  function seasonChart(list, width) {
+    const s = list.filter(x => !(x.n > 0) || x.n >= CHART_FROM).slice().reverse();
+    if (s.length < 2) return '<div class="muted sm">Needs two seasons or more since Y7S4.</div>';
+    const W = Math.max(320, Math.min(1100, width || 760)), H = 240, L = 78, R = 16, T = 14, B = 30;
+    const vals = s.flatMap(x => [x.solo, x.flex]).filter(played).map(b => b.maxRp);
     if (!vals.length) return '';
     const lo = Math.max(1000, Math.floor((Math.min(...vals) - 200) / 500) * 500), hi = Math.ceil((Math.max(...vals) + 100) / 500) * 500;
     const x = i => L + i * (W - L - R) / (s.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / Math.max(1, hi - lo));
     let g = '';
-    for (const t of TF.TIERS) if (t.min >= lo && t.min <= hi) g += `<line x1="${L}" x2="${W - R}" y1="${y(t.min)}" y2="${y(t.min)}" stroke="${t.color}" stroke-opacity=".25" stroke-dasharray="3 5"/><text x="${L - 6}" y="${y(t.min) + 4}" text-anchor="end" style="fill:${t.color}">${t.name.slice(0, 4)}</text>`;
+    for (const t of TF.TIERS) if (t.min >= lo && t.min <= hi) g += `<line x1="${L}" x2="${W - R}" y1="${y(t.min)}" y2="${y(t.min)}" stroke="${t.color}" stroke-opacity=".3" stroke-dasharray="3 5"/><text x="${L - 8}" y="${y(t.min) + 4}" text-anchor="end" style="fill:${t.color}">${t.name}</text>`;
+    const every = Math.max(1, Math.ceil(s.length / Math.floor((W - L) / 56)));
     const line = (key, col) => {
-      const pts = s.map((v, i) => v[key] && v[key].played ? [x(i), y(v[key].maxRp), v[key]] : null);
+      const pts = s.map((v, i) => played(v[key]) ? [x(i), y(v[key].maxRp), v[key], v.code] : null);
       let d = '', pen = false; pts.forEach(pt => { if (!pt) { pen = false; return; } d += (pen ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; pen = true; });
-      return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>` + pts.filter(Boolean).map(pt => `<circle cx="${pt[0]}" cy="${pt[1]}" r="4.5" fill="${pt[2].peak.color}" stroke="${col}" stroke-width="2"><title>${esc(pt[2].peak.name)} · ${pt[2].maxRp} RP</title></circle>`).join('');
+      return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>` + pts.filter(Boolean).map(pt => `<circle cx="${pt[0]}" cy="${pt[1]}" r="4.5" fill="${pt[2].peak.color}" stroke="${col}" stroke-width="2"><title>${esc(pt[3])}: ${esc(pt[2].peak.name)}, ${pt[2].maxRp} RP</title></circle>`).join('');
     };
-    return `<svg viewBox="0 0 ${W} ${H}">${g}${s.map((v, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(v.code)}</text>`).join('')}${line('flex', '#A98BFF')}${line('solo', '#19D3C5')}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Peak rank for each season since Y7S4">${g}${s.map((v, i) => i % every && i !== s.length - 1 ? '' : `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(v.code)}</text>`).join('')}${line('flex', cssVar('--flex') || '#F4F7F8')}${line('solo', cssVar('--solo') || '#19D3C5')}</svg>`;
   }
 
   // Encounters tab
   async function encountersTab(body, p, queue) {
     body.innerHTML = skel(400);
     const list = await API.encounters(p, queue); if (!stillOn(p)) return;
-    body.innerHTML = `<div class="card fade"><div class="card-h"><h2>Players met most · ${qShort(queue)}</h2><span class="muted xs">As enemies</span></div>
-      ${list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Player</th><th class="r">Times met</th><th class="r">RP vs them</th><th class="r">Last met</th></tr></thead><tbody>
+    body.innerHTML = `<section class="card fade"><div class="card-h"><h2>Opponents faced most · ${qShort(queue)}</h2><span class="muted xs">Enemies only</span></div>
+      ${list.length ? tbl('Opponents', `<table class="t"><thead><tr><th>Player</th><th class="r">Times faced</th><th class="r" title="RP ${esc(p.name)} won or lost in matches against them">RP against them</th><th class="r">Last faced</th></tr></thead><tbody>
       ${list.sort((a, b) => b.count - a.count).map(e => `<tr><td><a class="name-cell pl" href="${playerHref(e.platform || p.platform, e.name)}">${avatar(e, 'sm')}${esc(e.name)}</a></td><td class="r tnum"><b>${e.count}</b></td><td class="r tnum ${e.rpDelta > 0 ? 'win' : e.rpDelta < 0 ? 'loss' : ''}">${e.rpDelta == null ? '–' : signed(e.rpDelta)}</td><td class="r dim">${esc(ago(e.last))}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="muted sm">No repeat opponents yet.</div>'}</div>`;
+      </tbody></table>`) : '<div class="muted sm">No repeat opponents yet.</div>'}</section>`;
   }
 
   // ---------- Match page ----------
@@ -522,21 +656,98 @@
     try { m = await API.match(id, params.get('me') || null, params.get('n') || null); }
     catch (e) { view.innerHTML = errorBox(e, true); const b = $('[data-retry]'); if (b) b.onclick = () => matchPage(id, params); return; }
     const plat = params.get('pl') || 'pc';
-    const myWin = m.scores && m.scores.length >= 2 ? m.scores[0] > m.scores[1] : m.outcome === 'win';
+    const o = params.get('o'), sc = /^(\d+)-(\d+)$/.exec(params.get('s') || '');
     const pRow = x => {
       const xkd = x.deaths ? x.kills / x.deaths : x.kills;
-      const nm = x.streamer ? `<span class="dim">${esc(x.name)}</span> <span class="tag">Streamer mode</span>` : x.hidden ? '<span class="muted">Hidden player</span>' : `<a class="pl" href="${playerHref(x.platform || plat, x.name)}"><b>${esc(x.name)}</b></a>`;
-      return `<div class="pl-row ${x.me ? 'me' : ''}">${avatar(x.hidden ? { name: '?' } : x, 'sm')}<div style="min-width:0">${nm}</div><span class="tnum dim">${x.kills} / ${x.deaths}</span><b class="tnum ${kdClass(xkd)}" style="min-width:42px;text-align:right">${kd(xkd)}</b></div>`;
+      const nm = x.streamer ? `<span class="dim nm">${esc(x.name)}</span><span class="tag">Streamer mode</span>` : x.hidden ? '<span class="muted nm">Hidden player</span>' : `<a class="pl" href="${playerHref(x.platform || plat, x.name)}"><b>${esc(x.name)}</b></a>`;
+      return `<div class="pl-row ${x.me ? 'me' : ''}">${avatar(x.hidden ? { name: '?' } : x, 'sm')}<div>${nm}</div><span class="tnum dim" style="text-align:right">${x.kills} – ${x.deaths}</span><b class="tnum ${kdClass(xkd)}" style="text-align:right">${kd(xkd)}</b></div>`;
     };
-    const team = (title, list, won) => `<div class="card"><div class="team-h"><b class="${won ? 'win' : 'loss'}">${title}</b><span class="muted xs">${won ? 'WON' : 'LOST'}</span></div>${list.sort((a, b) => b.kills - a.kills).map(pRow).join('')}</div>`;
-    const s = m.scores || [];
-    view.innerHTML = `<div class="fade" style="padding-top:28px"><div class="card" style="text-align:center">
-        <div class="muted xs">${esc(/solo/.test(m.playlist) ? 'RANKED SOLO/DUO' : /rank/.test(m.playlist) ? 'RANKED FLEX' : String(m.playlist || 'MATCH').toUpperCase())} · ${esc(ago(m.endedAt))}</div>
-        <h1 style="font-size:34px;text-transform:uppercase;margin-top:4px">${esc(m.map)}</h1>
-        <div class="scoreboard"><span class="sc ${myWin ? 'win' : 'loss'} tnum">${s[0] != null ? s[0] : '–'}</span><span class="muted" style="font:700 22px var(--head)">VS</span><span class="sc ${myWin ? 'loss' : 'win'} tnum">${s[1] != null ? s[1] : '–'}</span></div>
-      </div>
-      <div class="roster" style="margin-top:16px">${team('Your team', m.allies, myWin)}${team('Enemy team', m.enemies, !myWin)}</div>
-      <div style="margin-top:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">${params.get('n') ? `<a class="btn-ghost sm" href="${playerHref(plat, params.get('n'), 'matches')}">← Back to ${esc(params.get('n'))}</a>` : '<span></span>'}${powered()}</div></div>`;
+    const head = '<div class="pl-row head"><span></span><span class="label">Player</span><span class="label" style="text-align:right">K – D</span><span class="label" style="text-align:right">K/D</span></div>';
+    const team = (title, list, won) => `<section class="card"><div class="team-h"><b class="${won === true ? 'win' : won === false ? 'loss' : ''}">${title}</b>${won == null ? '' : `<span class="tag ${won ? 'win' : 'loss'}">${won ? 'Won' : 'Lost'}</span>`}</div>${head}${list.slice().sort((a, b) => b.kills - a.kills).map(pRow).join('')}</section>`;
+    const pl = /solo/.test(m.playlist) ? 'Ranked Solo/Duo' : /rank/.test(m.playlist) ? 'Ranked Flex' : String(m.playlist || 'Match');
+    let left, right, a, b, myWin = null;
+    if (m.allies.length) {
+      // We know whose match this is: their team goes left, and the result comes from their match list.
+      myWin = o === 'win' ? true : o === 'loss' ? false : null;
+      left = team('Your team', m.allies, myWin); right = team('Enemy team', m.enemies, myWin == null ? null : !myWin);
+      a = sc ? +sc[1] : null; b = sc ? +sc[2] : null;
+    } else {
+      // Nobody on the page is "you": show both teams as they are, without picking a side.
+      const ids = [...new Set(m.enemies.map(x => x.team))];
+      left = team('Team A', m.enemies.filter(x => x.team === ids[0]), null); right = team('Team B', m.enemies.filter(x => x.team !== ids[0]), null);
+      a = m.scores[0] != null ? m.scores[0] : null; b = m.scores[1] != null ? m.scores[1] : null;
+    }
+    view.innerHTML = `<div class="fade" style="padding-top:28px"><section class="card match-head">
+        <div class="label">${esc(pl)} · ${esc(ago(m.endedAt))}</div>
+        <h1>${esc(m.map)}</h1>
+        <div class="scoreboard"><div><div class="sc tnum ${myWin === true ? 'win' : myWin === false ? 'loss' : ''}">${a != null ? a : '–'}</div><div class="who">${m.allies.length ? 'Your team' : 'Team A'}</div></div><span class="muted" style="font:700 22px var(--head)">VS</span><div><div class="sc tnum ${myWin === false ? 'win' : myWin === true ? 'loss' : ''}">${b != null ? b : '–'}</div><div class="who">${m.allies.length ? 'Enemy team' : 'Team B'}</div></div></div>
+      </section>
+      <div class="roster" style="margin-top:16px">${left}${right}</div>
+      <div style="margin-top:20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">${params.get('n') ? `<a class="btn-ghost sm" href="${playerHref(plat, params.get('n'), 'matches')}">${icon('left')}Back to ${esc(params.get('n'))}</a>` : '<span></span>'}${powered()}</div></div>`;
+  }
+
+  // ---------- Ban planner ----------
+  async function bansPage(params) {
+    document.title = 'Ban planner · Topfrag';
+    const names = (params.get('e') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 5);
+    const plat = API.platKey(params.get('pl') || store.get('plat', 'pc')), queue = params.get('q') === 'flex' ? 'flex' : 'solo', first = params.get('first') === 'atk' ? 'atk' : 'def';
+    view.innerHTML = `<div class="lb-head"><div><h1>Ban planner</h1><p class="dim" style="margin:6px 0 0;max-width:620px">Ranked bans one operator before every round, and the bans stay until the teams swap sides. Enter the enemy team to get a ban for round one, then what to ban after you win or lose each round.</p></div></div>
+      <form class="card" id="bpForm" autocomplete="off">
+        <div class="card-h"><h2>Enemy team</h2><span class="muted xs">Up to 5 names</span></div>
+        <div class="bp-form">${[0, 1, 2, 3, 4].map(i => `<input name="e${i}" ${INPUT_ATTRS.replace('enterkeyhint="search"', 'enterkeyhint="go"').replace('type="search"', 'type="text"')} placeholder="Enemy ${i + 1}" aria-label="Enemy ${i + 1} name" value="${esc(names[i] || '')}">`).join('')}</div>
+        <div class="bp-opts">
+          <select class="sel" name="pl" aria-label="Platform"><option value="pc">PC</option><option value="psn">PlayStation</option><option value="xbl">Xbox</option></select>
+          <div class="seg" role="group" aria-label="Queue"><button type="button" data-q="solo" class="${queue === 'solo' ? 'on' : ''}" aria-pressed="${queue === 'solo'}">Solo/Duo</button><button type="button" data-q="flex" class="${queue === 'flex' ? 'on' : ''}" aria-pressed="${queue === 'flex'}">Flex</button></div>
+          <span class="label">You start on</span>
+          <div class="seg" role="group" aria-label="Your first side"><button type="button" data-first="def" class="${first === 'def' ? 'on' : ''}" aria-pressed="${first === 'def'}">Defense</button><button type="button" data-first="atk" class="${first === 'atk' ? 'on' : ''}" aria-pressed="${first === 'atk'}">Attack</button></div>
+          <button class="btn" type="submit" style="margin-left:auto">${icon('ban')}Make ban plan</button>
+        </div>
+      </form>
+      ${sampleNotice()}
+      <div id="bpOut" style="margin-top:16px"></div>`;
+    const form = $('#bpForm'), F = n => form.querySelector(`[name="${n}"]`);
+    F('pl').value = plat;
+    let q = queue, f = first;
+    $$('[data-q]', form).forEach(bt => bt.onclick = () => { q = bt.dataset.q; $$('[data-q]', form).forEach(x => { x.classList.toggle('on', x === bt); x.setAttribute('aria-pressed', x === bt); }); });
+    $$('[data-first]', form).forEach(bt => bt.onclick = () => { f = bt.dataset.first; $$('[data-first]', form).forEach(x => { x.classList.toggle('on', x === bt); x.setAttribute('aria-pressed', x === bt); }); });
+    form.onsubmit = ev => {
+      ev.preventDefault();
+      const list = [0, 1, 2, 3, 4].map(i => parseQuery(F('e' + i).value, F('pl').value)).filter(Boolean);
+      if (!list.length) { toast('Type at least one enemy name'); F('e0').focus(); return; }
+      store.set('plat', F('pl').value);
+      const h = `#/bans?e=${list.map(encodeURIComponent).join(',')}&pl=${F('pl').value}&q=${q}&first=${f}`;
+      if (location.hash === h) bansPage(new URLSearchParams(h.split('?')[1])); else location.hash = h;
+    };
+    if (!names.length) { $('#bpOut').innerHTML = `<section class="card"><div class="dim sm">Tip: open any player and use <b>Plan for the whole team</b> to start a plan with their name already filled in.</div></section>`; return; }
+    const out = $('#bpOut');
+    out.innerHTML = `<div class="bp-team" style="margin-bottom:16px">${names.map(n => `<span class="chip"><span class="avatar sm" aria-hidden="true">${esc(initials(n))}</span>${esc(n)} <span class="muted xs">looking up…</span></span>`).join('')}</div>${skel(320)}`;
+    const looked = await Promise.all(names.map(async n => {
+      try {
+        const p = await API.player(plat, n);
+        if (p.hidden) return { name: p.name || n, err: 'Private profile' };
+        await API.queueData(p, queue);
+        const s = TF.summarize(p, queue);
+        return { name: p.name || n, plat, ops: s.ops || [], board: s.board, threat: s.threat, rank: played(s.board) ? s.board.rank : null, from: s.opsFrom };
+      } catch (e) { return { name: n, err: e.code === 'not_found' || e.code === 'bad_name' ? 'Not found' : 'Couldn\'t look up' }; }
+    }));
+    if (!document.body.contains(out)) return;
+    const ok = looked.filter(x => !x.err && x.ops.length);
+    const chips = `<div class="bp-team" style="margin-bottom:16px">${looked.map(x => x.err ? `<span class="chip"><span class="avatar sm" aria-hidden="true">${esc(initials(x.name))}</span>${esc(x.name)} <span class="loss xs">${esc(x.err)}</span></span>` : `<a class="chip" href="${playerHref(x.plat, x.name)}">${emblem(x.rank, 26)}${esc(x.name)} <span class="muted xs">${esc(x.rank ? x.rank.name : 'Unranked')}</span></a>`).join('')}</div>`;
+    if (!ok.length) { out.innerHTML = chips + '<section class="card"><div class="dim">None of these players has operator stats to plan from. Check the names and the platform.</div></section>'; return; }
+    const plan = BANS.plan(ok, [], first);
+    const pickBox = (n, label, cls) => n ? `<div class="ban-pick"><span class="when ${cls}">${label}</span>${opBadge({ name: n.op, side: n.side })}<b>${esc(n.op)}</b><p>${esc(n.why)}</p></div>` : `<div class="ban-pick"><span class="when ${cls}">${label}</span><p style="margin:0">No more operators they play often. Ban what hurt you last round.</p></div>`;
+    const halfCard = (h, i) => {
+      const youDef = h.you === 'def';
+      const head = `<div class="card-h"><h2 class="half-h"><span class="dot" style="background:var(--${youDef ? 'def' : 'atk'})"></span>${i ? 'After the swap' : 'First half'} · You ${youDef ? 'defend' : 'attack'}</h2><span class="muted xs">Ban ${youDef ? 'an attacker' : 'a defender'} each round</span></div>`;
+      if (h.empty) return `<section class="card">${head}<div class="muted sm">Not enough ${youDef ? 'attack' : 'defense'} rounds from these players to plan from.</div></section>`;
+      return `<section class="card">${head}
+        <div class="round"><div class="rn">Round ${i ? 4 : 1}<small>First ban</small></div><div class="branches">${pickBox(h.r1, 'Ban first', 'first')}</div></div>
+        <div class="round"><div class="rn">Round ${i ? 5 : 2}<small>${esc(h.r1.op)} stays banned</small></div><div class="branches">${pickBox(h.r2.win, 'If you won', 'win')}${pickBox(h.r2.loss, 'If you lost', 'loss')}</div></div>
+        <div class="round"><div class="rn">Round ${i ? 6 : 3}<small>Both bans stay</small></div><div class="branches">${pickBox(h.r3.ww, 'Won both', 'win')}${pickBox(h.r3.wl, 'Won, then lost', 'loss')}${pickBox(h.r3.lw, 'Lost, then won', 'win')}${pickBox(h.r3.ll, 'Lost both', 'loss')}</div></div>
+      </section>`;
+    };
+    out.innerHTML = chips + `<div class="grid">${plan.map(halfCard).join('')}</div>
+      <p class="muted xs" style="margin-top:14px">After a win the plan takes away what they will likely switch to; after a loss it takes away their most dangerous pick still open. Bans reset when the teams swap sides. Built from each player's ${qShort(queue)} operator stats this season.</p>`;
   }
 
   // ---------- Router ----------
@@ -545,14 +756,15 @@
     const age = (ev.detail && ev.detail.age) || 0;
     const when = age < 90 ? 'a minute' : age < 5400 ? Math.round(age / 60) + ' minutes' : Math.round(age / 3600) + ' hours';
     let n = $('#staleNote');
-    if (!n) { const w = document.createElement('div'); w.className = 'wrap'; w.id = 'staleWrap'; w.innerHTML = '<div class="notice" id="staleNote"></div>'; view.before(w); n = $('#staleNote'); n._age = 0; }
+    if (!n) { const w = document.createElement('div'); w.className = 'wrap'; w.id = 'staleWrap'; w.innerHTML = '<div class="notice" id="staleNote" role="status"></div>'; view.before(w); n = $('#staleNote'); n._age = 0; }
     if (age < n._age) return;
     n._age = age; n.innerHTML = '<b>Saved copy.</b> stats.cc is busy right now, so some numbers here are from about ' + when + ' ago.';
   });
   function setNav(which) {
-    $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === which));
+    $$('#nav a').forEach(a => { const on = a.dataset.nav === which; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     const ts = $('#topSearch'); ts.hidden = which === 'home'; wireSearch(ts);
   }
+  let first = true;
   async function route() {
     $$('.pop').forEach(x => x.remove());
     const sw = $('#staleWrap'); if (sw) sw.remove();
@@ -561,15 +773,19 @@
     const parts = path.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
     const params = new URLSearchParams(qs || '');
     window.scrollTo(0, 0);
+    // Move keyboard and screen-reader focus to the new page (not on the first load).
+    if (!first) view.focus({ preventScroll: true });
+    first = false;
     if (!parts.length) { setNav('home'); return home(); }
     if (parts[0] === 'p' && parts[2]) { setNav('player'); return playerPage(parts[1], parts[2], parts[3]); }
     if (parts[0] === 'm' && parts[1]) { setNav('match'); return matchPage(parts[1], params); }
     if (parts[0] === 'leaderboard') { setNav('leaderboard'); return leaderboard(parts[1], parts[2], +parts[3]); }
+    if (parts[0] === 'bans') { setNav('bans'); return bansPage(params); }
     if (parts[0] === 'app') { setNav('app'); return appPage(); }
     // A bare name after the # (topfrag.../#Vexa.GG) opens that player.
     if (parts.length === 1 && TF.NAME_RE.test(parts[0])) { location.replace(playerHref('pc', parts[0])); return; }
     setNav(''); document.title = 'Page not found · Topfrag';
-    view.innerHTML = '<div class="empty"><div class="big">Page not found</div><p>That page doesn\'t exist.</p><a class="btn" href="#/">Search a player</a></div>';
+    view.innerHTML = '<div class="empty"><h1 class="big">Page not found</h1><p>That page doesn\'t exist.</p><a class="btn" href="#/">Search a player</a></div>';
   }
   $('#btnApp').href = '#/app';
   const fr = $('#footRepo'); if (fr && C.REPO_URL) fr.href = C.REPO_URL;

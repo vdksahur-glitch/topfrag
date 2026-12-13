@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Topfrag: Rainbow Six Siege player stats</title>
 <meta name="description" content="Look up any Rainbow Six Siege player: rank, K/D, win rate, operators, maps, seasons and recent matches. Free, fast and clean.">
-<meta name="theme-color" content="#030405">
+<meta name="theme-color" content="#050607">
 <meta property="og:title" content="Topfrag: Rainbow Six Siege player stats">
 <meta property="og:description" content="Rank, K/D, operators, maps and match history for any Siege player.">
 <meta property="og:image" content="https://vdksahur-glitch.github.io/topfrag/img/icon.png">
@@ -17,29 +17,31 @@
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
+<a class="skip" href="#view">Skip to content</a>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#/" aria-label="Topfrag home"><img src="img/logo.svg" alt=""><span>TOP<b>FRAG</b></span></a>
     <nav class="nav" id="nav">
       <a href="#/" data-nav="home">Search</a>
       <a href="#/leaderboard" data-nav="leaderboard">Leaderboards</a>
+      <a href="#/bans" data-nav="bans">Ban planner</a>
       <a href="#/app" data-nav="app">Overlay app</a>
     </nav>
     <form class="search" id="topSearch" autocomplete="off" role="search" hidden>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input name="q" placeholder="Search a player" maxlength="200" spellcheck="false" aria-label="Player name">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input name="q" type="search" placeholder="Search a player" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="search" aria-label="Player name">
       <select name="plat" aria-label="Platform"><option value="pc">PC</option><option value="psn">PS</option><option value="xbl">Xbox</option></select>
     </form>
-    <a class="btn sm btn-app" id="btnApp" href="#/app">Get the app</a>
+    <a class="btn-ghost sm btn-app" id="btnApp" href="#/app"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg><span class="t">Get the app</span></a>
   </div>
 </header>
 
-<main id="view" class="wrap"></main>
+<main id="view" class="wrap" tabindex="-1"></main>
 
 <footer class="foot">
   <div class="wrap">
     <div>
-      <a class="brand" href="#/" style="padding:0;margin-bottom:12px"><img src="img/logo.svg" alt=""><span>TOP<b>FRAG</b></span></a>
+      <a class="brand" href="#/" style="padding:0;margin-bottom:12px" aria-label="Topfrag home"><img src="img/logo.svg" alt=""><span>TOP<b>FRAG</b></span></a>
       <p class="dim sm" style="max-width:380px;margin:0 0 12px">Free Rainbow Six Siege stats and a lobby scouting overlay that never touches the game.</p>
       <div class="powered">Stats powered by <a href="https://stats.cc" target="_blank" rel="noopener">stats.cc</a></div>
     </div>
@@ -48,6 +50,7 @@
       <a href="#/">Player search</a>
       <a href="#/leaderboard/solo/pc">Solo/Duo leaderboard</a>
       <a href="#/leaderboard/flex/pc">Flex leaderboard</a>
+      <a href="#/bans">Ban planner</a>
     </div>
     <div>
       <h4>Topfrag</h4>
@@ -62,6 +65,7 @@
 <script src="js/core.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/api.js"></script>
+<script src="js/bans.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

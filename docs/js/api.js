@@ -95,6 +95,13 @@
   }
 
   // ---------- seasons (stats.cc season records) ----------
+  // Champion has divisions (V to I) only since Operation System Override, Y11S2 (season 42). Before that it was one rank.
+  const CHAMP_DIVS_FROM = 42;
+  function oldChamp(b, n) {
+    if (!b || !(n > 0) || n >= CHAMP_DIVS_FROM) return b;
+    for (const r of [b.rank, b.peak]) if (r && r.tier === 'Champion') { r.name = 'Champion'; r.short = 'CHAMP'; r.div = ''; }
+    return b;
+  }
   function seasonsFrom(prof, cfg) {
     if (!prof) return [];
     const keys = new Set([...Object.keys(prof.ranked_season_records || {}), ...Object.keys(prof.ranked_solo_season_records || {})]);
@@ -112,8 +119,8 @@
     return [...keys].sort((a, b) => TF.seasonOrder(b, cfg) - TF.seasonOrder(a, cfg)).map(k => {
       const e = cfg && cfg.seasons && cfg.seasons[k];
       const n = TF.seasonOrder(k, cfg);
-      return { key: k, code: n > 0 ? TF.seasonYearFromId(n) : String(k).toUpperCase(), name: e && e.display ? e.display : '',
-        flex: row((prof.ranked_season_records || {})[k], sums(k, false)), solo: row((prof.ranked_solo_season_records || {})[k], sums(k, true)) };
+      return { key: k, n, code: n > 0 ? TF.seasonYearFromId(n) : String(k).toUpperCase(), name: e && e.display ? e.display : '',
+        flex: oldChamp(row((prof.ranked_season_records || {})[k], sums(k, false)), n), solo: oldChamp(row((prof.ranked_solo_season_records || {})[k], sums(k, true)), n) };
     });
   }
 
@@ -134,7 +141,7 @@
         const m = Math.round(20 + r() * 120), w = Math.round(m * (0.42 + r() * 0.2)), d = Math.round(m * (3.8 + r())), k = Math.round(d * (0.8 + r() * 0.5));
         return TF.makeBoard({ rp, maxRp: rp + Math.round(r() * 250), kills: k, deaths: d, wins: w, losses: m - w, matches: m });
       };
-      out.push({ key: 'y' + (Math.floor((n - 1) / 4) + 1) + 's' + (((n - 1) % 4) + 1), code: TF.seasonYearFromId(n), name: SAMPLE_SEASONS[i] || '', flex: mk(cur.flex, false), solo: mk(cur.solo, i > 5) });
+      out.push({ key: 'y' + (Math.floor((n - 1) / 4) + 1) + 's' + (((n - 1) % 4) + 1), n, code: TF.seasonYearFromId(n), name: SAMPLE_SEASONS[i] || '', flex: oldChamp(mk(cur.flex, false), n), solo: oldChamp(mk(cur.solo, i > 5), n) });
     }
     return out;
   }
@@ -163,7 +170,7 @@
     if (!live()) {
       await wait(250 + Math.random() * 250);
       const p = Sample.player(name, plat === 'pc' ? 'uplay' : plat);
-      p.platform = plat; p.profileId = 'sample-' + Sample.seed(name); p.sample = true; p.seasons = sampleSeasons(p); p.views = 120 + (Sample.seed(name) % 9000);
+      p.platform = plat; p.profileId = 'sample-' + Sample.seed(name); p.sample = true; p.seasons = sampleSeasons(p);
       return p;
     }
     const slug = await platSlug(plat);
@@ -180,7 +187,6 @@
     if (!p.name) p.name = name;
     p.platform = plat; p.raw = prof; p.cfg = cfg;
     p.seasons = p.hidden ? [] : seasonsFrom(prof, cfg);
-    p.views = prof && typeof prof.views === 'number' ? prof.views : null;
     return p;
   }
 
@@ -288,5 +294,5 @@
     return C.STATSCC_HOME || 'https://stats.cc';
   }
 
-  window.TFApi = { live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
+  window.TFApi = { CHAMP_DIVS_FROM, live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
 })();
