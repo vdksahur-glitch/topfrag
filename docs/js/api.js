@@ -285,7 +285,7 @@
     const out = {};
     for (const q of ['solo', 'flex']) {
       const x = v[q];
-      if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !/^[A-Za-z0-9._-]{2,20}$/.test(x.name)) continue;
+      if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._\- ]{1,31}$/.test(x.name) || / {2}/.test(x.name)) continue;
       const n = k => (typeof x[k] === 'number' && isFinite(x[k]) ? x[k] : null);
       const rp = n('rp');
       out[q] = { name: x.name, pos: n('pos'), rp, rank: rp == null ? null : TF.rankFromRP(rp, 10), kd: n('kd'), wr: n('wr'), matches: n('matches'), level: n('level'), at: n('at'),
