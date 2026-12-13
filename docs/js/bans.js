@@ -37,7 +37,7 @@
         e.use += share * perf * weight;
         e.danger += Math.sqrt(share) * Math.pow(perf, 1.5) * wf * weight;
         e.w += share; e.pw += share * perf;
-        e.by.push({ player: p.name, share, kd: o.deaths ? o.kills / o.deaths : o.kills, perf, rounds: o.rounds });
+        e.by.push({ player: p.name, share, kd: o.deaths ? o.kills / o.deaths : o.kills, usual: pkd, perf, rounds: o.rounds });
       }
     }
     return Object.values(by).map(e => { e.perf = e.w ? e.pw / e.w : 1; e.by.sort((a, b) => b.share - a.share); delete e.w; delete e.pw; return e; });
@@ -47,7 +47,7 @@
   // The facts behind a pick, and a short label for why it is the pick.
   function stat(e) {
     const top = e.by[0];
-    const who = top ? `${top.player} plays it ${Math.round(top.share * 100)}% of ${e.side === 'atk' ? 'attack' : 'defense'} rounds with a ${top.kd.toFixed(2)} K/D` : '';
+    const who = top ? `${top.player} plays it ${Math.round(top.share * 100)}% of ${e.side === 'atk' ? 'attack' : 'defense'} rounds with a ${top.kd.toFixed(2)} K/D (usual ${top.usual.toFixed(2)})` : '';
     const more = e.by.length > 1 ? `, and ${e.by.length - 1} more of them play it too` : '';
     return `${who}${more}.`;
   }
@@ -58,7 +58,8 @@
   // Prefer operators they do at least as well on as usual; fall back to the rest only when none are left.
   function pick(list, banned, key) {
     const open = list.filter(e => !banned.includes(e.op)).sort((a, b) => b[key] - a[key]);
-    return open.find(strong) || open[0] || null;
+    // Below this, banning it only moves them onto something they play better.
+    return open.find(strong) || open.find(e => e.perf >= 0.85) || null;
   }
   const node = (e, mode) => e ? { op: e.op, side: e.side, tag: tag(e, mode), stat: stat(e), strong: strong(e), players: e.by.map(b => b.player) } : null;
 

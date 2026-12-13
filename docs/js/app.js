@@ -452,7 +452,7 @@
     const T = (k, v, sub, cls) => `<div class="stat"><div class="k">${k}</div><div class="v tnum ${cls || ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
     const o = opTotals(s.ops), from = s.opsFrom && s.opsFrom !== queue ? (s.opsFrom === 'any' ? 'all ranked' : qShort(s.opsFrom)) : '';
     const note = x => from ? `${x} · ${from}` : x;
-    if (!played(b)) return `<div class="stats o-stats">${T('K/D', '–', 'no ranked games')}${T('Win %', '–')}${T('Kills / round', o.kpr == null ? '–' : o.kpr.toFixed(2), o.rounds ? note(`${int(o.rounds)} rounds`) : '')}${T('Headshot %', pct100(o.hs, 0), o.hs == null ? '' : note('of kills'))}${T('Entry %', pct(o.entry, 0), o.oK + o.oD ? note(`${int(o.oK)} won, ${int(o.oD)} lost`) : '')}${T('W-L-A', '0-0-0')}</div>`;
+    if (!played(b)) return `<div class="stats o-stats">${T('K/D', '–', 'not ranked yet')}${T('Win %', '–')}${T('Kills / round', o.kpr == null ? '–' : o.kpr.toFixed(2), o.rounds ? note(`${int(o.rounds)} rounds`) : '')}${T('Headshot %', pct100(o.hs, 0), o.hs == null ? '' : note('of kills'))}${T('Entry %', pct(o.entry, 0), o.oK + o.oD ? note(`${int(o.oK)} won, ${int(o.oD)} lost`) : '')}${T('W-L-A', '–', 'shows once ranked')}</div>`;
     return `<div class="stats o-stats">
       ${T('K/D', kd(b.kd), `${int(b.kills)} K · ${int(b.deaths)} D`, kdClass(b.kd))}
       ${T('Win %', pct(b.wr), `${int(b.matches)} matches`, b.wr >= 0.55 ? 'win' : b.wr < 0.45 ? 'loss' : '')}
@@ -520,7 +520,7 @@
     body.innerHTML = `<div class="side-grid fade">
       <div class="stack">
         ${rankCard(b, queue)}
-        <button type="button" class="card o-other" id="otherQ" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer">${emblem(played(ob) ? ob.rank : null, 44)}<div><div class="label">${qName(oq)}</div><b>${played(ob) ? esc(ob.rank.name) + ` <span class="dim tnum">${int(ob.rp)} RP</span>` : 'Unranked'}</b></div><span class="more" style="margin-left:auto">Show ${icon('right')}</span></button>
+        <button type="button" class="card o-other" id="otherQ" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer">${emblem(played(ob) ? ob.rank : null, 44)}<span><span class="label" style="display:block">${qName(oq)}</span><b>${played(ob) ? esc(ob.rank.name) + ` <span class="dim tnum">${int(ob.rp)} RP</span>` : 'Unranked'}</b></span><span class="more" style="margin-left:auto">Show ${icon('right')}</span></button>
         ${life || pe ? `<section class="card o-life"><div class="card-h"><h2>Career</h2></div>
           ${pe ? `<div class="mini">${emblem(pe.b.peak, 40)}<div><div class="label">Peak ever</div><b>${esc(pe.b.peak.name)}</b> <span class="dim sm tnum">${int(pe.b.maxRp)} RP · ${esc(pe.code)} ${qShort(pe.q)}</span></div></div>` : ''}
           ${life ? `<div class="stats compact" style="margin-top:${pe ? 16 : 0}px"><div class="stat"><div class="k">Ranked K/D</div><div class="v tnum">${kd(life.kd)}</div></div><div class="stat"><div class="k">Matches</div><div class="v tnum">${int(life.matches)}</div></div><div class="stat"><div class="k">Seasons</div><div class="v tnum">${int(life.seasons)}</div></div></div>` : ''}
@@ -743,7 +743,7 @@
     const chips = `<div class="bp-team" style="margin-bottom:16px">${looked.map(x => x.err ? `<span class="chip"><span class="avatar sm" aria-hidden="true">${esc(initials(x.name))}</span>${esc(x.name)} <span class="loss xs">${esc(x.err)}</span></span>` : `<a class="chip" href="${playerHref(x.plat, x.name)}">${emblem(x.rank, 26)}${esc(x.name)} <span class="muted xs">${esc(x.rank ? x.rank.name : 'Unranked')}</span></a>`).join('')}</div>`;
     if (!ok.length) { out.innerHTML = chips + '<section class="card"><div class="dim">None of these players has operator stats to plan from. Check the names and the platform.</div></section>'; return; }
     const plan = BANS.plan(ok, first);
-    const pickBox = (n, label, cls, tg) => n ? `<div class="ban-pick">${label ? `<span class="when ${cls}">${label}</span>` : ''}${opBadge({ name: n.op, side: n.side })}<b>${esc(n.op)} <span class="tag ${n.strong ? '' : 'amber'}">${esc(tg || n.tag)}</span></b><p>${esc(n.stat)}</p></div>` : `<div class="ban-pick"><span class="when ${cls}">${label}</span><p style="margin:0">No more operators they play often. Ban what hurt you last round.</p></div>`;
+    const pickBox = (n, label, cls, tg) => n ? `<div class="ban-pick">${label ? `<span class="when ${cls}">${label}</span>` : ''}${opBadge({ name: n.op, side: n.side })}<b>${esc(n.op)} <span class="tag ${n.strong ? '' : 'amber'}">${esc(tg || n.tag)}</span></b><p>${esc(n.stat)}</p></div>` : `<div class="ban-pick"><span class="when ${cls}">${label}</span><p style="margin:0">No ban the stats back here. Ban what hurt you last round.</p></div>`;
     const same = (a, b) => a && b && a.op === b.op;
     const pair = (w, l, lw, ll) => same(w, l) ? pickBox(w, 'Either way', 'both', w.strong ? 'Next ban' : null) : pickBox(w, lw, 'win') + pickBox(l, ll, 'loss');
     // Round 3: show each different ban once, with every path that leads to it.
