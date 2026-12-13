@@ -12,7 +12,7 @@ Topfrag is a stat tracker for Rainbow Six Siege players. It is in development.
 - **Live game:** scout the lobby you're in, or load your last match to fill both teams in one click.
 - **Lobby scout:** enter or scan the five enemy names (and your own team) to see everyone's rank, K/D, mains and threat level at once.
 - **Round-by-round ban advice:** ranked bans one operator per round, so Topfrag tells you which one to ban this round, and what to ban next if you win or if you lose. Press We won or We lost after each round (or Ctrl+Shift+1 and Ctrl+Shift+2 in game) and it moves to the next pick. Pick whether you start on attack or defense, and see the whole plan for both halves. It also says which map to ban from the maps offered in the current ranked pool.
-- **Rank badges:** every rank and division, including Champion I to V, has its own Topfrag badge in player cards, the lobby, the overlay, the leaderboard and past seasons.
+- **Rank icons:** every rank and division, including Champion I to V, shows its in-game icon in player cards, the lobby, the overlay, the leaderboard and past seasons.
 - **Click any player:** opens their page in Topfrag. Until stats.cc approves Topfrag, players it can't show yet open on stats.cc instead.
 - **Topfrag AI:** a written game plan for the lobby, and a chat that answers Siege questions using the scouted stats.
 - **Hold Tab to scan:** hold Tab in game and Topfrag reads the scoreboard names from a screenshot.
