@@ -75,6 +75,11 @@
   // Emerald and Diamond carry a gem facet, Champion a crown.
   function emblem(rank, size) {
     size = size || 56;
+    const pic = rank && API.rankIcon && API.rankIcon(rank);
+    if (pic) return `<span class="emb" style="width:${size}px;height:${size}px">${drawEmblem(rank, size)}<img src="${esc(pic)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.parentNode.classList.add('pic')" onerror="this.remove()"></span>`;
+    return drawEmblem(rank, size);
+  }
+  function drawEmblem(rank, size) {
     const tier = rank ? rank.tier : 'Unranked', col = rank && rank.color || '#5B6468';
     const id = 'e' + Math.random().toString(36).slice(2, 8);
     const div = rank && rank.div || '';
@@ -259,7 +264,7 @@
     if (r.hidden) return null;
     if (r.platform) return playerHref(API.platKey(r.platform), r.name);
     if (plat === 'pc') return playerHref('pc', r.name);
-    return r.id ? API.statsccLink({ name: r.name, profileId: r.id }) : null; // console row without a platform: don't guess PlayStation or Xbox
+    return playerHref('psn', r.name); // console row without a platform: the page reads the board row either way
   }
   const linkAttrs = h => h ? (/^#/.test(h) ? `href="${esc(h)}"` : `href="${esc(h)}" target="_blank" rel="noopener"`) : '';
   function topRow(r, plat) {
@@ -323,9 +328,9 @@
       return `<tr data-n="${esc(String(r.name).toLowerCase())}"><td><span class="pos p${r.pos}">${r.pos}</span></td><td>${nm}</td>
         <td><span class="name-cell" title="${esc(r.rank ? r.rank.name : '')}">${emblem(r.rank, 28)}<span class="sm dim rk-t">${esc(r.rank ? r.rank.name : '–')}</span></span></td>
         <td class="r tnum"><b>${int(r.rp)}</b></td><td class="r xs tnum hide-sm">${delta(r.delta)}</td><td class="r tnum hide-sm ${kdClass(r.kd)}">${kd(r.kd)}</td><td class="r tnum hide-sm">${pct(r.wr)}</td><td class="r tnum dim hide-sm">${int(r.matches)}</td>
-        <td class="r hide-sm">${r.id && !r.hidden ? `<a class="muted" aria-label="Open ${esc(r.name)} on stats.cc" title="Open on stats.cc" href="${esc(API.statsccLink({ name: r.name, profileId: r.id }))}" target="_blank" rel="noopener">${icon('ext')}</a>` : ''}</td></tr>`;
+</tr>`;
     };
-    body.innerHTML = podium + `<section class="card fade">${tbl('Leaderboard', `<table class="t"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r hide-sm" title="Places moved in the last 24 hours">24h</th><th class="r hide-sm">K/D</th><th class="r hide-sm">Win %</th><th class="r hide-sm">Matches</th><th class="hide-sm"><span class="sr-only">stats.cc</span></th></tr></thead><tbody>
+    body.innerHTML = podium + `<section class="card fade">${tbl('Leaderboard', `<table class="t"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r hide-sm" title="Places moved in the last 24 hours">24h</th><th class="r hide-sm">K/D</th><th class="r hide-sm">Win %</th><th class="r hide-sm">Matches</th></tr></thead><tbody>
       ${lb.rows.map(row).join('')}</tbody></table>`, false)}<div class="muted sm" id="lbNone" role="status" hidden style="padding:16px 0 0">Nobody by that name on this page.</div></section>
       <nav class="pager" aria-label="Pages">${page > 1 ? `<a class="btn-ghost sm" href="${L(queue, plat, page - 1)}">${icon('left')}Previous</a>` : ''}<span class="dim sm">Page ${page}</span>${lb.more ? `<a class="btn-ghost sm" href="${L(queue, plat, page + 1)}">Next${icon('right')}</a>` : ''}</nav>
       <div style="text-align:center">${powered()}${lb.updated ? ` <span class="muted xs">· Updated ${esc(ago(lb.updated))}</span>` : ''}</div>`;
@@ -352,8 +357,8 @@
       P = { key, p: null, hist: null, err: null };
       view.innerHTML = `<div style="margin-top:24px">${skel(150)}</div><div style="height:16px"></div>${skel(48)}<div style="height:16px"></div><div class="side-grid">${skel(360)}${skel(360)}</div>`;
       try { P.p = await API.player(plat, name); }
-      catch (e) { if (P.key === key) { document.title = (e.code === 'not_found' || e.code === 'bad_name' ? 'Player not found' : 'Player') + ' · Topfrag'; view.innerHTML = errorBox(e, e.code !== 'not_found' && e.code !== 'bad_name'); const b = $('[data-retry]'); if (b) b.onclick = () => { P = null; playerPage(plat, name, tab); }; } return; }
-      if (P.key !== key) return;
+      catch (e) { if (!P || P.key !== key) return; if (e.code === 'test_stage') { P = null; return shortPage(plat, name); } { document.title = (e.code === 'not_found' || e.code === 'bad_name' ? 'Player not found' : 'Player') + ' · Topfrag'; view.innerHTML = errorBox(e, e.code !== 'not_found' && e.code !== 'bad_name'); const b = $('[data-retry]'); if (b) b.onclick = () => { P = null; playerPage(plat, name, tab); }; } return; }
+      if (!P || P.key !== key) return;
       remember(P.p.name || name, plat);
     }
     const p = P.p;
@@ -375,7 +380,6 @@
           <div class="p-meta">${meta.join('')}</div>
           ${tags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${tags.join('')}</div>` : ''}</div>
         <div class="p-actions">
-          <a class="btn-ghost sm" href="${esc(API.statsccLink(p))}" target="_blank" rel="noopener">${icon('ext')}stats.cc</a>
           ${p.hidden ? '' : `<button class="btn-ghost sm" id="btnRefresh">${icon('refresh')}<span>Update</span></button>`}
           <button class="btn-ghost sm" id="btnShare">${icon('link')}Copy link</button>
         </div></section>
@@ -407,6 +411,37 @@
     } catch (e) { body.innerHTML = errorBox(e, true); const bt = $('[data-retry]', body); if (bt) bt.onclick = () => playerPage(plat, name, tab); }
   }
   const stillOn = p => P && P.p === p;
+
+  // While the stats server can only open some profiles, a locked player still gets a Topfrag page:
+  // their leaderboard numbers if they are on a board, and a plain note on what opens up later.
+  async function shortPage(plat, name) {
+    const here = location.hash;
+    await API.config();
+    let seenRows = API.seenRow(plat, name);
+    const old = seenRows && Object.values(seenRows).every(x => !x || !x.at || Date.now() - x.at > 10 * 60 * 1000);
+    if (!seenRows || old) { // opened from a link or search, or the numbers are old: look on the top of their board
+      for (const q of ['solo', 'flex']) { try { await API.leaderboard(q, plat === 'pc' ? 'pc' : 'console', 1); } catch (e) { /* board down */ } if (API.seenRow(plat, name)) break; }
+      seenRows = API.seenRow(plat, name);
+    }
+    if (location.hash !== here) return; // they moved on while this loaded
+    seenRows = seenRows || {};
+    const q = seenRows.solo && seenRows.solo.rank ? 'solo' : seenRows.flex && seenRows.flex.rank ? 'flex' : null, r = q ? seenRows[q] : null;
+    document.title = `${r ? r.name : name} · Siege stats · Topfrag`;
+    const rank = r && r.rank, col = rank ? rank.color : null;
+    const T = (k, v, sub, cls) => `<div class="stat"><div class="k">${k}</div><div class="v tnum ${cls || ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+    view.innerHTML = `<section class="p-hero fade" ${col ? `style="--tier:${col};--tier-soft:${soft(col, 0.14)}"` : ''}>
+        ${rank ? emblem(rank, 96) : `<div class="emb-ph" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</div>`}
+        <div class="who"><div class="p-title"><h1 class="p-name">${esc(r ? r.name : name)}</h1></div>
+          ${r ? `<div class="p-rank" style="color:${col}">${esc(rank.name)}<span class="tnum">${int(r.rp)} RP</span><span class="muted sm" style="margin-left:10px;font-weight:600;letter-spacing:.06em">${qShort(q)}</span></div>` : ''}
+          <div class="p-meta"><span>${esc(r && r.platform ? platName(API.platKey(r.platform)) : r && plat !== 'pc' ? 'Console' : platName(plat))}</span>${r && r.level ? `<span>Level ${int(r.level)}</span>` : ''}${r ? `<span>#${int(r.pos)} on the ${qShort(q)} board</span>` : ''}</div></div>
+        <div class="p-actions"><button class="btn-ghost sm" id="btnShare">${icon('link')}Copy link</button></div></section>
+      ${r ? `<div class="stats s4" style="margin-top:16px">
+        ${T('Rank points', int(r.rp), esc(rank.name))}${T('K/D', kd(r.kd), '', kdClass(r.kd))}${T('Win %', pct(r.wr), '', r.wr == null ? '' : r.wr >= 0.55 ? 'win' : r.wr < 0.45 ? 'loss' : '')}${T('Matches', int(r.matches), 'this season')}
+      </div>` : ''}
+      <section class="card" style="margin-top:16px"><h2 style="margin-bottom:8px">Full stats are on the way</h2><p class="dim" style="margin:0">We can only show full stats for some players right now. ${r ? 'These are their numbers from the leaderboard.' : 'Check the name is spelled right, or look for them on the leaderboard.'} Operators, maps, matches and past seasons will show up here soon.</p>${r ? '' : `<div class="acts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn-ghost sm" href="#/">Back to search</a><a class="btn-ghost sm" href="#/leaderboard/solo/${plat === 'pc' ? 'pc' : 'console'}/1">Leaderboard</a></div>`}</section>
+      <div style="margin-top:20px">${powered({ name: r ? r.name : name, profileId: r && r.id })}</div>`;
+    $('#btnShare').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)); };
+  }
   // After a control re-draws the page, put keyboard focus back on it.
   const refocus = sel => { const el = $(sel); if (el) el.focus({ preventScroll: true }); };
 

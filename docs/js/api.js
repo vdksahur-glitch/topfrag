@@ -91,7 +91,30 @@
 
   async function config() {
     if (!live()) return null;
-    try { return await get('/config', 24 * 60 * MIN); } catch (e) { return null; }
+    try { const c = await get('/config', 24 * 60 * MIN); learnRankIcons(c); return c; } catch (e) { return null; }
+  }
+  // The in-game rank pictures, by rank name ("Champion II"), when the stats.cc data feed includes a picture
+  // address for each rank. Without one the site draws its own emblem.
+  const rankPics = new Map();
+  const okPicHost = u => { try { const h = new URL(u).hostname; return /(^|\.)stats\.cc$/.test(h) || /(^|\.)ubisoft\.com$/.test(h) || /(^|\.)ubi\.com$/.test(h) || /^ubisoft-[a-z0-9-]+\.akamaized\.net$/.test(h); } catch (e) { return false; } };
+  function learnRankIcons(cfg) {
+    if (!cfg || !cfg.ranks || rankPics.size) return;
+    const pickUrl = r => {
+      for (const k of ['image', 'image_url', 'icon', 'icon_url', 'img', 'image_small']) {
+        const v = r && r[k];
+        const u = typeof v === 'string' ? v : v && typeof v === 'object' ? (v.url || v.src || v.small || v.default) : null;
+        if (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) && okPicHost(u)) return u;
+      }
+      return null;
+    };
+    for (const r of Object.values(cfg.ranks)) {
+      const u = pickUrl(r);
+      if (u && r && typeof r.display === 'string') rankPics.set(r.display.trim().toLowerCase(), u);
+    }
+  }
+  function rankIcon(rank) {
+    if (!rank || !rankPics.size) return null;
+    return rankPics.get(String(rank.name || '').toLowerCase()) || (rank.tier === 'Champion' && !rank.div ? rankPics.get('champion') : null) || null;
   }
 
   // ---------- seasons (stats.cc season records) ----------
@@ -238,12 +261,49 @@
     const plat = ['pc', 'console', 'all'].includes(platform) ? platform : 'pc';
     page = Math.max(1, Math.min(50, page | 0 || 1));
     if (!live()) { await wait(250); return Object.assign(Sample.leaderboard(queue, plat, page), { sample: true }); }
-    const body = await get(`/leaderboards/playlists/${queue === 'solo' ? 'ranked-solo' : 'ranked'}?platform=${plat}&stat=rp&page=${page}&per_page=100`, 10 * MIN);
+    const [body] = await Promise.all([get(`/leaderboards/playlists/${queue === 'solo' ? 'ranked-solo' : 'ranked'}?platform=${plat}&stat=rp&page=${page}&per_page=100`, 10 * MIN), config()]);
     const out = TF.fromStatsCCBoard(body, queue);
     // Profile ids, so each row can open its player page and stats.cc page.
     const entries = body && Array.isArray(body.entries) ? body.entries : [];
     out.rows.forEach((row, i) => { const p = (entries[i] || {}).profile || {}; row.id = p.id || null; row.level = typeof p.level === 'number' ? p.level : null; row.avatar = typeof p.avatar_url === 'string' && /^https:\/\//.test(p.avatar_url) ? p.avatar_url : null; });
+    out.rows.forEach(row => remember(row, queue, plat));
     return out;
+  }
+
+  // Leaderboard rows seen this visit, so a player page can still show their board numbers
+  // while the stats server can't open their full profile yet.
+  const seen = new Map();
+  // Key: pc, psn or xbl when the board says which, else console (a console board row with no platform).
+  const seenKey = (plat, name) => plat + '/' + String(name || '').toLowerCase();
+  function remember(row, queue, plat) {
+    if (!row || row.hidden || !row.name) return;
+    const k = seenKey(row.platform ? platKey(row.platform) : plat === 'pc' ? 'pc' : 'console', row.name);
+    const was = seen.get(k) || {};
+    was[queue] = Object.assign({}, row, { at: Date.now() }); seen.set(k, was);
+    try { sessionStorage.setItem('tf:seen:' + k, JSON.stringify(was)); } catch (e) { /* storage off */ }
+  }
+  // Only plain numbers and names come back from storage; the rank is worked out again from RP.
+  function cleanSeen(v) {
+    if (!v || typeof v !== 'object') return null;
+    const out = {};
+    for (const q of ['solo', 'flex']) {
+      const x = v[q];
+      if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !/^[A-Za-z0-9._-]{2,20}$/.test(x.name)) continue;
+      const n = k => (typeof x[k] === 'number' && isFinite(x[k]) ? x[k] : null);
+      const rp = n('rp');
+      out[q] = { name: x.name, pos: n('pos'), rp, rank: rp == null ? null : TF.rankFromRP(rp, 10), kd: n('kd'), wr: n('wr'), matches: n('matches'), level: n('level'), at: n('at'),
+        platform: typeof x.platform === 'string' && /^[a-z0-9_]{1,12}$/i.test(x.platform) ? x.platform : null, id: typeof x.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(x.id) ? x.id : null };
+    }
+    return out.solo || out.flex ? out : null;
+  }
+  function seenRow(plat, name) {
+    const p = platKey(plat);
+    for (const k of [seenKey(p, name), p === 'pc' ? null : seenKey('console', name)]) {
+      if (!k) continue;
+      if (seen.has(k)) return cleanSeen(seen.get(k));
+      try { const v = cleanSeen(JSON.parse(sessionStorage.getItem('tf:seen:' + k) || 'null')); if (v) { seen.set(k, v); return v; } } catch (e) { /* none */ }
+    }
+    return null;
   }
 
   // Name suggestions while typing. Only live, and only from 3 letters, so it costs few lookups.
@@ -294,5 +354,5 @@
     return C.STATSCC_HOME || 'https://stats.cc';
   }
 
-  window.TFApi = { CHAMP_DIVS_FROM, live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
+  window.TFApi = { CHAMP_DIVS_FROM, rankIcon, seenRow, config, live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
 })();
