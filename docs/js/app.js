@@ -1,7 +1,7 @@
 /* Topfrag website: pages and rendering. */
 (function () {
   'use strict';
-  const TF = window.TF, API = window.TFApi, BANS = window.TFBans, C = window.TOPFRAG_SITE || {};
+  const TF = window.TF, API = window.TFApi, C = window.TOPFRAG_SITE || {};
   const view = document.getElementById('view');
 
   // ---------- helpers ----------
@@ -246,7 +246,7 @@
       <div class="features">
         <div class="card feature"><div class="f-ico">${icon('layers')}</div><h3>Both ranked queues</h3><p>Solo/Duo and Flex kept apart, with rank, division, RP to the next one, K/D, win % and headshots.</p></div>
         <div class="card feature"><div class="f-ico">${icon('map')}</div><h3>Operators and maps</h3><p>Mains on attack and defense, opening duels, and the maps a player wins and loses.</p></div>
-        <a class="card feature" href="#/bans"><div class="f-ico">${icon('ban')}</div><h3>A ban for every round</h3><p>Enter the enemy team and get a ban for round one, then what to ban after you win or lose each round.</p></a>
+        <a class="card feature" href="#/ranks"><div class="f-ico">${icon('layers')}</div><h3>Every rank</h3><p>The in-game rank for every tier and division, Copper V to Champion I, with the RP each one needs.</p></a>
       </div>`;
     wireSearch($('#heroSearch'));
     // Focus the search on computers only; on phones it would pop the keyboard over the page.
@@ -565,9 +565,6 @@
     const seasons = (p.seasons || []).slice(1, 5), life = p.lifetime, pe = peakEver(p);
     const opsNote = s.opsFrom && s.opsFrom !== queue ? `<span class="muted xs" style="text-transform:none;letter-spacing:0">from ${s.opsFrom === 'any' ? 'all ranked' : qShort(s.opsFrom)}</span>` : '';
     const inQ = (hist || []).filter(m => m.queue === queue), latest = (inQ.length ? inQ : hist || []).slice(0, 5);
-    const pool = s.ops && s.ops.length ? { atk: BANS.pool([{ name: p.name, ops: s.ops, board: b, threat: s.threat }], 'atk'), def: BANS.pool([{ name: p.name, ops: s.ops, board: b, threat: s.threat }], 'def') } : null;
-    const banList = sd => (pool[sd] || []).filter(e => e.perf >= 0.97).sort((x, y) => y.danger - x.danger).slice(0, 2);
-    const banLine = (e, sd) => { const t = e.by[0]; return `<div class="op">${opBadge({ name: e.op, side: sd })}<div style="min-width:0"><b>${esc(e.op)}</b><span class="dim xs tnum">${t ? `${Math.round(t.share * 100)}% of ${sd === 'atk' ? 'attack' : 'defense'} rounds · ${t.kd.toFixed(2)} K/D` : ''}</span></div></div>`; };
     const width = Math.max(280, (body.clientWidth || 800) - (window.innerWidth > 1040 ? 400 : 40));
     body.innerHTML = `<div class="side-grid fade">
       <div class="stack">
@@ -586,9 +583,6 @@
           ${s.mainsAtk.length || s.mainsDef.length ? `${sideLabel('atk')}<div class="ops-top">${s.mainsAtk.map(o => opCard(o, 'pick')).join('') || '<span class="muted sm">No attack rounds</span>'}</div>
           <div style="height:16px"></div>${sideLabel('def')}<div class="ops-top">${s.mainsDef.map(o => opCard(o, 'pick')).join('') || '<span class="muted sm">No defense rounds</span>'}</div>` : '<div class="muted sm">No operator stats for this queue yet.</div>'}
         </section>
-        ${pool && (pool.atk.length || pool.def.length) ? `<section class="card o-bans"><div class="card-h"><h2>Bans against ${esc(p.name)}</h2><a class="more" href="#/bans?e=${encodeURIComponent(p.name)}&pl=${p.platform}&q=${queue}">Plan for the whole team ${icon('right')}</a></div>
-          <div class="grid g2"><div>${sideLabel('atk')}<div class="muted xs" style="margin:-4px 0 8px">When you defend</div><div class="grid" style="gap:8px">${banList('atk').map(e => banLine(e, 'atk')).join('') || '<span class="muted sm">No attacker they do better on than usual</span>'}</div></div>
-          <div>${sideLabel('def')}<div class="muted xs" style="margin:-4px 0 8px">When you attack</div><div class="grid" style="gap:8px">${banList('def').map(e => banLine(e, 'def')).join('') || '<span class="muted sm">No defender they do better on than usual</span>'}</div></div></div></section>` : ''}
         <section class="card o-maps"><div class="card-h"><h2>Maps</h2><a class="more" href="${playerHref(p.platform, p.name, 'maps')}">All maps ${icon('right')}</a></div>${mapCallouts(s)}</section>
         <section class="card o-matches"><div class="card-h"><h2>Latest matches${inQ.length ? ' · ' + qShort(queue) : ''}</h2></div>${latest.map(m => matchRow(m, p)).join('') || '<div class="muted sm">No recent matches.</div>'}</section>
       </div></div>`;
@@ -746,79 +740,6 @@
       <div style="margin-top:20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">${params.get('n') ? `<a class="btn-ghost sm" href="${playerHref(plat, params.get('n'), 'matches')}">${icon('left')}Back to ${esc(params.get('n'))}</a>` : '<span></span>'}${powered()}</div></div>`;
   }
 
-  // ---------- Ban planner ----------
-  async function bansPage(params) {
-    document.title = 'Ban planner · Topfrag';
-    const names = (params.get('e') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 5);
-    const plat = API.platKey(params.get('pl') || store.get('plat', 'pc')), queue = params.get('q') === 'flex' ? 'flex' : 'solo', first = params.get('first') === 'atk' ? 'atk' : 'def';
-    view.innerHTML = `<div class="lb-head"><div><h1>Ban planner</h1><p class="dim" style="margin:6px 0 0;max-width:620px">Ranked bans one operator before every round, and the bans stay until the teams swap sides. Enter the enemy team to get a ban for round one, then what to ban after you win or lose each round.</p></div></div>
-      <form class="card" id="bpForm" autocomplete="off">
-        <div class="card-h"><h2>Enemy team</h2><span class="muted xs">Up to 5 names</span></div>
-        <div class="bp-form">${[0, 1, 2, 3, 4].map(i => `<input name="e${i}" ${INPUT_ATTRS.replace('enterkeyhint="search"', 'enterkeyhint="go"').replace('type="search"', 'type="text"')} placeholder="Enemy ${i + 1}" aria-label="Enemy ${i + 1} name" value="${esc(names[i] || '')}">`).join('')}</div>
-        <div class="bp-opts">
-          <select class="sel" name="pl" aria-label="Platform"><option value="pc">PC</option><option value="psn">PlayStation</option><option value="xbl">Xbox</option></select>
-          <div class="seg" role="group" aria-label="Queue"><button type="button" data-q="solo" class="${queue === 'solo' ? 'on' : ''}" aria-pressed="${queue === 'solo'}">Solo/Duo</button><button type="button" data-q="flex" class="${queue === 'flex' ? 'on' : ''}" aria-pressed="${queue === 'flex'}">Flex</button></div>
-          <span class="label">You start on</span>
-          <div class="seg" role="group" aria-label="Your first side"><button type="button" data-first="def" class="${first === 'def' ? 'on' : ''}" aria-pressed="${first === 'def'}">Defense</button><button type="button" data-first="atk" class="${first === 'atk' ? 'on' : ''}" aria-pressed="${first === 'atk'}">Attack</button></div>
-          <button class="btn" type="submit" style="margin-left:auto">${icon('ban')}Make ban plan</button>
-        </div>
-      </form>
-      ${sampleNotice()}
-      <div id="bpOut" style="margin-top:16px"></div>`;
-    const form = $('#bpForm'), F = n => form.querySelector(`[name="${n}"]`);
-    F('pl').value = plat;
-    let q = queue, f = first;
-    $$('[data-q]', form).forEach(bt => bt.onclick = () => { q = bt.dataset.q; $$('[data-q]', form).forEach(x => { x.classList.toggle('on', x === bt); x.setAttribute('aria-pressed', x === bt); }); });
-    $$('[data-first]', form).forEach(bt => bt.onclick = () => { f = bt.dataset.first; $$('[data-first]', form).forEach(x => { x.classList.toggle('on', x === bt); x.setAttribute('aria-pressed', x === bt); }); });
-    form.onsubmit = ev => {
-      ev.preventDefault();
-      const list = [0, 1, 2, 3, 4].map(i => parseQuery(F('e' + i).value, F('pl').value)).filter(Boolean);
-      if (!list.length) { toast('Type at least one enemy name'); F('e0').focus(); return; }
-      store.set('plat', F('pl').value);
-      const h = `#/bans?e=${list.map(encodeURIComponent).join(',')}&pl=${F('pl').value}&q=${q}&first=${f}`;
-      if (location.hash === h) bansPage(new URLSearchParams(h.split('?')[1])); else location.hash = h;
-    };
-    if (!names.length) { $('#bpOut').innerHTML = `<section class="card"><div class="dim sm">Tip: open any player and use <b>Plan for the whole team</b> to start a plan with their name already filled in.</div></section>`; return; }
-    const out = $('#bpOut');
-    out.innerHTML = `<div class="bp-team" style="margin-bottom:16px">${names.map(n => `<span class="chip"><span class="avatar sm" aria-hidden="true">${esc(initials(n))}</span>${esc(n)} <span class="muted xs">looking up…</span></span>`).join('')}</div>${skel(320)}`;
-    const looked = await Promise.all(names.map(async n => {
-      try {
-        const p = await API.player(plat, n);
-        if (p.hidden) return { name: p.name || n, err: 'Private profile' };
-        await API.queueData(p, queue);
-        const s = TF.summarize(p, queue);
-        return { name: p.name || n, plat, ops: s.ops || [], board: s.board, threat: s.threat, rank: played(s.board) ? s.board.rank : null, from: s.opsFrom };
-      } catch (e) { return { name: n, err: e.code === 'not_found' || e.code === 'bad_name' ? 'Not found' : 'Couldn\'t look up' }; }
-    }));
-    if (!document.body.contains(out)) return;
-    const ok = looked.filter(x => !x.err && x.ops.length);
-    const chips = `<div class="bp-team" style="margin-bottom:16px">${looked.map(x => x.err ? `<span class="chip"><span class="avatar sm" aria-hidden="true">${esc(initials(x.name))}</span>${esc(x.name)} <span class="loss xs">${esc(x.err)}</span></span>` : `<a class="chip" href="${playerHref(x.plat, x.name)}">${emblem(x.rank, 26)}${esc(x.name)} <span class="muted xs">${esc(x.rank ? x.rank.name : 'Unranked')}</span></a>`).join('')}</div>`;
-    if (!ok.length) { out.innerHTML = chips + '<section class="card"><div class="dim">None of these players has operator stats to plan from. Check the names and the platform.</div></section>'; return; }
-    const plan = BANS.plan(ok, first);
-    const pickBox = (n, label, cls, tg) => n ? `<div class="ban-pick">${label ? `<span class="when ${cls}">${label}</span>` : ''}${opBadge({ name: n.op, side: n.side })}<b>${esc(n.op)} <span class="tag ${n.strong ? '' : 'amber'}">${esc(tg || n.tag)}</span></b><p>${esc(n.stat)}</p></div>` : `<div class="ban-pick"><span class="when ${cls}">${label}</span><p style="margin:0">No ban the stats back here. Ban what hurt you last round.</p></div>`;
-    const same = (a, b) => a && b && a.op === b.op;
-    const pair = (w, l, lw, ll) => same(w, l) ? pickBox(w, 'Either way', 'both', w.strong ? 'Next ban' : null) : pickBox(w, lw, 'win') + pickBox(l, ll, 'loss');
-    // Round 3: show each different ban once, with every path that leads to it.
-    const r3boxes = r3 => {
-      const paths = [['ww', 'Won both', 'win'], ['wl', 'Won, then lost', 'loss'], ['lw', 'Lost, then won', 'win'], ['ll', 'Lost both', 'loss']];
-      const groups = [];
-      for (const [k, lab, cls] of paths) { const n = r3[k]; const g = n && groups.find(x => x.n && x.n.op === n.op); if (g) { g.labs.push(lab); g.cls = g.cls === cls ? cls : 'both'; } else groups.push({ n, labs: [lab], cls }); }
-      return groups.map(g => pickBox(g.n, g.labs.length === 4 ? 'Any result' : g.labs.join(' · '), g.cls, g.labs.length > 1 && g.n && g.n.strong ? 'Next ban' : null)).join('');
-    };
-    const halfCard = (h, i) => {
-      const youDef = h.you === 'def';
-      const head = `<div class="card-h"><h2 class="half-h"><span class="dot" style="background:var(--${youDef ? 'def' : 'atk'})"></span>${i ? 'After the swap' : 'First half'} · You ${youDef ? 'defend' : 'attack'}</h2><span class="muted xs">Ban ${youDef ? 'an attacker' : 'a defender'} each round</span></div>`;
-      if (h.empty) return `<section class="card">${head}<div class="muted sm">Not enough ${youDef ? 'attack' : 'defense'} rounds from these players to plan from.</div></section>`;
-      return `<section class="card">${head}
-        <div class="round"><div class="rn">Round ${i ? 4 : 1}<small>Opening ban</small></div><div class="branches">${pickBox(h.r1, '', 'first')}</div></div>
-        <div class="round"><div class="rn">Round ${i ? 5 : 2}<small>${esc(h.r1.op)} stays banned</small></div><div class="branches">${pair(h.r2.win, h.r2.loss, 'If you won', 'If you lost')}</div></div>
-        <div class="round"><div class="rn">Round ${i ? 6 : 3}<small>Both bans stay</small></div><div class="branches">${r3boxes(h.r3)}</div></div>
-      </section>`;
-    };
-    out.innerHTML = chips + `<div class="grid">${plan.map(halfCard).join('')}</div>
-      <p class="muted xs" style="margin-top:14px">After a win the plan takes away what they will likely switch to; after a loss it takes away their most dangerous pick still open. Best left means nothing they do better on than usual is still open. If one operator clearly won them the last round, ban that instead. Bans reset when the teams swap sides. In overtime, ban the operator that did the most damage to you in regulation. Built from each player's ${qShort(queue)} operator stats this season, the same on every map.</p>`;
-  }
-
   // ---------- Router ----------
   // A saved copy shown because stats.cc is busy or down: say how old it is, never pass it off as current.
   window.addEventListener('tf:stale', ev => {
@@ -849,7 +770,7 @@
     if (parts[0] === 'p' && parts[2]) { setNav('player'); return playerPage(parts[1], parts[2], parts[3]); }
     if (parts[0] === 'm' && parts[1]) { setNav('match'); return matchPage(parts[1], params); }
     if (parts[0] === 'leaderboard') { setNav('leaderboard'); return leaderboard(parts[1], parts[2], +parts[3]); }
-    if (parts[0] === 'bans') { setNav('bans'); return bansPage(params); }
+    if (parts[0] === 'bans') { location.replace('#/app'); return; }
     if (parts[0] === 'app') { setNav('app'); return appPage(); }
     if (parts[0] === 'ranks') { setNav('ranks'); return ranksPage(); }
     // A bare name after the # (topfrag.../#Vexa.GG) opens that player.

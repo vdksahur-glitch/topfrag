@@ -275,28 +275,6 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 .delta-up { color: var(--win); } .delta-down { color: var(--loss); }
 .lb-find { width: 220px; }
 
-/* ---------- Ban planner ---------- */
-.bp-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.bp-form input { width: 100%; background: var(--s2); border: 1px solid var(--line2); border-radius: var(--r2); padding: 10px 12px; font-size: 16px; outline: 0; }
-.bp-form input:focus { border-color: var(--acc); }
-.bp-opts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
-.bp-team { display: flex; gap: 8px; flex-wrap: wrap; }
-.bp-team .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 4px; background: var(--s2); font-size: 13px; }
-.round { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.round:last-child { border-bottom: 0; }
-.round .rn { font: 800 18px var(--head); text-transform: uppercase; }
-.round .rn small { display: block; font: 600 12px var(--body); color: var(--muted); text-transform: none; }
-.branches { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.ban-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; background: var(--s2); border-radius: var(--r2); padding: 10px 12px; }
-.ban-pick .when { grid-column: 1 / -1; font: 700 12px var(--head); letter-spacing: .08em; text-transform: uppercase; }
-.ban-pick .when.win { color: var(--win); } .ban-pick .when.loss { color: var(--loss); } .ban-pick .when.first { color: var(--acc); }
-.ban-pick b { font: 700 18px var(--head); }
-.ban-pick p { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; color: var(--text2); }
-.ban-pick .when.both { color: var(--text); }
-.ban-pick b .tag { font: 600 11px var(--body); letter-spacing: .02em; vertical-align: 3px; margin-left: 6px; }
-.half-h { display: flex; align-items: center; gap: 10px; }
-.half-h .dot { width: 10px; height: 10px; border-radius: 2px; }
-
 /* ---------- States ---------- */
 .notice { display: flex; gap: 12px; align-items: center; padding: 11px 16px; border-radius: var(--r2); background: rgba(255,181,71,.07); border: 1px solid rgba(255,181,71,.28); color: var(--amber); font-size: 13px; margin-top: 16px; }
 .empty { text-align: center; padding: 72px 20px; }
@@ -360,12 +338,11 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 @media (max-width: 1040px) {
   .side-grid { display: flex; flex-direction: column; }
   .side-grid > .stack { display: contents; }
-  .o-rank { order: 1; } .o-stats { order: 2; } .o-form { order: 3; } .o-mains { order: 4; } .o-bans { order: 5; } .o-matches { order: 6; } .o-maps { order: 7; } .o-other { order: 8; } .o-life { order: 9; } .o-seasons { order: 10; }
+  .o-rank { order: 1; } .o-stats { order: 2; } .o-form { order: 3; } .o-mains { order: 4; } .o-matches { order: 5; } .o-maps { order: 6; } .o-other { order: 7; } .o-life { order: 8; } .o-seasons { order: 9; }
   .top .wrap { gap: 16px; }
   .top .search { width: 240px; }
   .btn-app .t { display: none; }
   .promo { grid-template-columns: 1fr; }
-  .bp-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .p-hero { grid-template-columns: auto minmax(0, 1fr); }
   .p-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
@@ -436,8 +413,6 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
   .promo { padding: 20px; gap: 20px; } .promo h3 { font-size: 26px; }
   .foot .wrap { grid-template-columns: 1fr 1fr; gap: 20px; }
   .foot .wrap > div:first-child { grid-column: 1 / -1; }
-  .bp-form { grid-template-columns: 1fr; }
-  .round { grid-template-columns: 1fr; gap: 8px; }
   /* The cheater popup becomes a sheet along the bottom of the screen */
   .pop { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: 78vh; max-height: 78dvh; }
   .empty { padding: 48px 10px; } .empty .big { font-size: 26px; }
