@@ -40,7 +40,7 @@
     const t = document.createElement('div'); t.className = 'toast fade'; t.textContent = msg; document.body.appendChild(t);
     setTimeout(() => t.remove(), 2600);
   }
-  function wrColor(wr) { if (wr == null) return 'var(--s4)'; return wr >= 0.55 ? 'var(--win)' : wr >= 0.48 ? 'var(--lime2)' : wr >= 0.42 ? 'var(--amber)' : 'var(--loss)'; }
+  function wrColor(wr) { if (wr == null) return 'var(--s4)'; return wr >= 0.55 ? 'var(--win)' : wr >= 0.48 ? 'var(--acc2)' : wr >= 0.42 ? 'var(--amber)' : 'var(--loss)'; }
   function kdClass(v) { return v == null ? '' : v >= 1.2 ? 'win' : v < 0.9 ? 'loss' : ''; }
 
   // ---------- rank emblem (Topfrag's own design) ----------
@@ -76,17 +76,27 @@
   function cheatPop(btn, p, r, queue) {
     $$('.pop').forEach(x => x.remove());
     const f2 = v => v == null || !isFinite(v) ? '–' : (+v).toFixed(2);
-    const unit = (x, v) => v == null ? '–' : x.unit === '%' ? Math.round(v) + '%' : x.unit === 'x' ? f2(v) + 'x' : x.unit === 'level' ? (x.key === 'level' && v === x.limit ? 'under ' + int(v) : int(v)) : f2(v);
-    const rows = r.signals.map(x => `<tr><td>${esc(x.label)}</td><td><b class="loss">${unit(x, x.value)}</b></td><td class="muted">${x.top == null ? '–' : typeof x.top === 'string' ? esc(x.top) : unit(x, x.top)}</td></tr>`).join('');
+    const unit = (x, v) => v == null ? '–' : x.unit === '%' ? Math.round(v) + '%' : x.unit === 'x' ? f2(v) + 'x' : x.unit === 'level' ? (x.key === 'level' && v === x.limit ? 'under ' + int(v) : int(v)) : x.unit === 'games' ? int(v) : f2(v);
+    const rows = r.signals.map(x => `<tr><td>${esc(x.label)}</td><td><b class="loss">${unit(x, x.value)}</b></td><td class="muted">${x.top == null ? '–' : typeof x.top === 'string' ? esc(x.top) : unit(x, x.top)}</td><td class="muted">${x.limit == null ? '–' : unit(x, x.limit)}</td></tr>`).join('');
     const hist = (r.history || []).map(h => `<tr><td>${esc(h.season)}</td><td>${esc(h.rank)}</td><td>${h.kd == null ? '–' : f2(h.kd)}</td><td>${int(h.matches)}</td></tr>`).join('');
+    const games = (r.hsGames || []).map(g => `<tr><td>${esc(g.map || 'Match')}</td><td>${int(g.kills)}-${int(g.deaths)}</td><td><b class="loss">${Math.round(g.hs)}%</b></td><td class="muted">${g.endedAt ? esc(ago(g.endedAt)) : ''}</td></tr>`).join('');
     const base = r.base && r.base.fromBoard ? `the top ${int(r.base.players)} players on the ${qName(queue)} leaderboard (K/D ${f2(r.base.kd)})` : 'top players';
+    let like = '';
+    if (r.like) {
+      const names = { kd: 'K/D', hs: 'Headshot share', level: 'Account level', kpr: 'Kills per round', hsGames: 'High-kill headshot games' };
+      const v = (k, x) => k === 'hs' || k === 'hsGames' ? Math.round(x) + '%' : k === 'level' ? int(x) : f2(x);
+      like = `<div class="pop-h">Compared with banned cheaters: ${int(r.like.score)}% alike</div><table><tr><td class="muted xs">Number</td><td class="muted xs">${esc(p.name)}</td><td class="muted xs">Typical</td><td class="muted xs">Banned</td></tr>${r.like.parts.map(x => `<tr><td>${esc(names[x.key] || x.key)}</td><td>${v(x.key, x.value)}</td><td class="muted">${v(x.key, x.normal)}</td><td class="muted">${v(x.key, x.banned)}</td></tr>`).join('')}</table><div class="muted xs">From ${int(r.like.banned)} players stats.cc lists as banned for cheating and ${int(r.like.normal)} other players.</div>`;
+    }
     const pop = document.createElement('div'); pop.className = 'pop fade';
-    pop.innerHTML = `<h3>Possible cheater: unusual stats, not proof</h3><div class="dim sm">These numbers sit well past ${base}. Very strong players, smurfs, shared accounts and hot streaks can look like this too. Only a ban from Ubisoft confirms cheating.</div>
+    pop.innerHTML = `<button class="pop-x" aria-label="Close">×</button><h3><span class="flag-c${r.strong ? '' : ' mild'} sm">C</span> Possible cheater</h3><div class="dim sm"><b>${r.strong ? 'Very unusual' : 'Unusual'} stats, not proof.</b> These numbers sit well past ${base}. Very strong players, smurfs, shared accounts and hot streaks can look like this too. Only a ban from Ubisoft confirms cheating.</div>
       <ul class="sm" style="margin:10px 0 0;padding-left:18px">${(r.reasons || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-      <table><tr><td class="muted xs">What stands out</td><td class="muted xs">${esc(p.name)}</td><td class="muted xs">Top players</td></tr>${rows}</table>
-      ${hist ? `<div class="muted xs" style="margin-top:12px">RANK HISTORY · ${qName(queue).toUpperCase()}</div><table><tr><td class="muted xs">Season</td><td class="muted xs">Best rank</td><td class="muted xs">K/D</td><td class="muted xs">Games</td></tr>${hist}</table>` : ''}
+      ${rows ? `<table><tr><td class="muted xs">What stands out</td><td class="muted xs">${esc(p.name)}</td><td class="muted xs">Top players</td><td class="muted xs">Flag line</td></tr>${rows}</table>` : ''}
+      ${games ? `<div class="pop-h">Games with ${TF.SUS.gameKills}+ kills and ${TF.SUS.gameHs}%+ headshots</div><table>${games}</table>` : ''}
+      ${like}
+      ${hist ? `<div class="pop-h">Rank history · ${esc(qName(queue))}</div><table><tr><td class="muted xs">Season</td><td class="muted xs">Best rank</td><td class="muted xs">K/D</td><td class="muted xs">Games</td></tr>${hist}</table>` : ''}
       <div class="muted xs" style="margin-top:10px">Worked out in your browser from public stats.cc numbers. Please don't harass anyone over it; report players in game if you think they cheat.</div>`;
     document.body.appendChild(pop);
+    $('.pop-x', pop).onclick = () => pop.remove();
     const b = btn.getBoundingClientRect();
     pop.style.top = Math.max(12, Math.min(window.innerHeight - pop.offsetHeight - 12, b.bottom + 8)) + 'px';
     pop.style.left = Math.max(12, Math.min(window.innerWidth - pop.offsetWidth - 12, b.left - 20)) + 'px';
@@ -97,7 +107,7 @@
     try { r = await API.cheatCheck(p, queue, P && P.p === p ? P.hist : null); } catch (e) { return; }
     if (!r || !r.possible || !stillOn(p)) return;
     const host = $('.p-name'); if (!host || $('#flagC')) return;
-    host.insertAdjacentHTML('beforeend', '<button class="flag-c" id="flagC" title="Possible cheater: unusual stats, not proof. Click for the numbers.">C</button>');
+    host.insertAdjacentHTML('beforeend', `<button class="flag-c${r.strong ? '' : ' mild'}" id="flagC" title="Possible cheater: ${r.strong ? 'very ' : ''}unusual stats, not proof. Click for the numbers.">C</button>`);
     $('#flagC').onclick = ev => { ev.stopPropagation(); cheatPop(ev.currentTarget, p, r, queue); };
   }
 
@@ -164,7 +174,7 @@
     document.title = 'Topfrag: Rainbow Six Siege player stats';
     const recent = store.get('recent', []);
     view.innerHTML = `<section class="hero fade">
-        <div class="kicker"><span class="tag lime">New</span> The Topfrag overlay scouts your lobby while you play</div>
+        <div class="kicker"><span class="tag acc">New</span> The Topfrag overlay scouts your lobby while you play</div>
         <h1>Every Siege stat.<br><em>None of the clutter.</em></h1>
         <p>Look up any Rainbow Six Siege player: rank, K/D, win rate, mains, best maps, seasons and recent matches.</p>
         <form class="search big" id="heroSearch" autocomplete="off" role="search">
@@ -206,7 +216,7 @@
   function promo() {
     return `<div class="card promo">
       <div>
-        <span class="tag lime">Free for Windows</span>
+        <span class="tag acc">Free for Windows</span>
         <h3 style="margin-top:12px">Know the lobby<br>before round one</h3>
         <p class="dim">Hold Tab in game and the Topfrag overlay reads the scoreboard, then shows every enemy's rank, K/D and mains, and what to ban.</p>
         <ul><li>Reads names from a screenshot, never touches the game</li><li>Ban advice from the current ranked map pool</li><li>Streamer-mode players stay hidden</li></ul>
@@ -333,7 +343,7 @@
     const t = r.tier !== 'Champion' && r.tier !== 'Unranked' ? TF.TIERS.find(x => x.name === r.tier) : null;
     const into = t ? ((board.rp - t.min) % 100) : null;
     return `<div class="card rank-card" style="--glow:${r.color}26">
-      <div class="card-h"><h2>${qName(queue)}</h2>${board && board.position ? `<span class="tag lime">#${int(board.position)}</span>` : ''}</div>
+      <div class="card-h"><h2>${qName(queue)}</h2>${board && board.position ? `<span class="tag acc">#${int(board.position)}</span>` : ''}</div>
       <div class="rank-main">${emblem(r, main ? 78 : 58)}<div><div class="rank-name" style="color:${r.color}">${esc(has ? r.name : 'Unranked')}</div>${has ? `<div class="rank-rp tnum">${int(board.rp)} RP</div>` : '<div class="dim sm" style="margin-top:4px">No ranked games this season</div>'}</div></div>
       ${t ? `<div style="margin-top:14px"><div class="row" style="display:flex;justify-content:space-between" ><span class="muted xs">Next division</span><span class="muted xs tnum">${into}/100</span></div><div class="bar" style="margin-top:6px"><i style="width:${into}%"></i></div></div>` : ''}
       ${has ? `<div class="peak">${emblem(pk, 30)}<div><div class="muted xs">SEASON PEAK</div><b>${esc(pk.name)}</b> <span class="dim sm tnum">${int(board.maxRp)} RP</span></div><div style="margin-left:auto;text-align:right"><div class="muted xs">RECORD</div><b class="tnum"><span class="win">${int(board.wins)}W</span> <span class="loss">${int(board.losses)}L</span></b></div></div>` : ''}
@@ -358,8 +368,8 @@
     const d = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
     const net = pts[pts.length - 1] - pts[0];
     return `<div class="chart"><div class="row" style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="muted xs">RP OVER LAST ${list.length} ${qShort(queue).toUpperCase()} MATCHES</span><b class="tnum ${net >= 0 ? 'win' : 'loss'}">${signed(net)} RP</b></div>
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:110px"><defs><linearGradient id="rpf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C6FF3D" stop-opacity=".35"/><stop offset="1" stop-color="#C6FF3D" stop-opacity="0"/></linearGradient></defs>
-      <path d="${d} L${xy[xy.length - 1][0]} ${H} L${xy[0][0]} ${H} Z" fill="url(#rpf)"/><path d="${d}" fill="none" stroke="#C6FF3D" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:110px"><defs><linearGradient id="rpf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19D3C5" stop-opacity=".35"/><stop offset="1" stop-color="#19D3C5" stop-opacity="0"/></linearGradient></defs>
+      <path d="${d} L${xy[xy.length - 1][0]} ${H} L${xy[0][0]} ${H} Z" fill="url(#rpf)"/><path d="${d}" fill="none" stroke="#19D3C5" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       ${xy.map((p, i) => i ? `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${list[list.length - i].rpDelta >= 0 ? '#4BE08A' : '#FF5C7A'}"/>` : '').join('')}</svg></div>`;
   }
   function formStrip(hist, queue) {
@@ -406,7 +416,7 @@
   }
   function mapCallouts(s) {
     if (!s.bestMaps.length && !s.worstMaps.length) return '<div class="muted sm">Not enough games on any map yet.</div>';
-    const c = (m, good) => `<div class="callout"><div class="big ${good ? 'win' : 'loss'} tnum">${pct(m.wr, 0)}</div><div><b>${esc(m.map)}</b><div class="muted xs">${m.wins}W ${m.losses}L · ${kd(m.kd)} K/D</div></div><span class="tag ${good ? 'lime' : 'coral'}" style="margin-left:auto">${good ? 'Best' : 'Worst'}</span></div>`;
+    const c = (m, good) => `<div class="callout"><div class="big ${good ? 'win' : 'loss'} tnum">${pct(m.wr, 0)}</div><div><b>${esc(m.map)}</b><div class="muted xs">${m.wins}W ${m.losses}L · ${kd(m.kd)} K/D</div></div><span class="tag ${good ? 'acc' : 'coral'}" style="margin-left:auto">${good ? 'Best' : 'Worst'}</span></div>`;
     return `<div class="grid g2">${s.bestMaps.map(m => c(m, true)).join('')}${s.worstMaps.map(m => c(m, false)).join('')}</div>`;
   }
 
@@ -472,7 +482,7 @@
     const list = p.seasons || [];
     if (!list.length) { body.innerHTML = '<div class="empty"><div class="big">No season history</div><p>Past ranked seasons show here once there are some.</p></div>'; return; }
     const cell = b => b && b.played ? `<div class="season-cell">${emblem(b.peak, 40)}<div><b>${esc(b.peak.name)}</b> <span class="muted xs">peak</span><div class="dim sm tnum">${int(b.maxRp)} RP · ${kd(b.kd)} K/D · ${pct(b.wr, 0)} WR · ${int(b.matches)} games</div><div class="muted xs">Finished ${esc(b.rank.name)}, ${int(b.rp)} RP</div></div></div>` : '<span class="muted sm">Not played</span>';
-    body.innerHTML = `<div class="grid fade"><div class="card chart"><div class="card-h"><h2>Peak rank by season</h2><span class="xs"><span class="lime">●</span> Solo/Duo &nbsp; <span style="color:var(--violet)">●</span> Flex</span></div>${seasonChart(list)}</div>
+    body.innerHTML = `<div class="grid fade"><div class="card chart"><div class="card-h"><h2>Peak rank by season</h2><span class="xs"><span class="acc">●</span> Solo/Duo &nbsp; <span style="color:var(--violet)">●</span> Flex</span></div>${seasonChart(list)}</div>
       <div class="card"><div class="season-row" style="padding-top:0"><span class="muted xs">SEASON</span><span class="muted xs">RANKED SOLO/DUO</span><span class="muted xs">RANKED FLEX</span></div>
       ${list.map(x => `<div class="season-row"><div><b style="font:700 18px var(--head)">${esc(x.code)}</b><div class="muted xs">${esc(x.name)}</div></div>${cell(x.solo)}${cell(x.flex)}</div>`).join('')}</div></div>`;
   }
@@ -491,7 +501,7 @@
       let d = '', pen = false; pts.forEach(pt => { if (!pt) { pen = false; return; } d += (pen ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; pen = true; });
       return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>` + pts.filter(Boolean).map(pt => `<circle cx="${pt[0]}" cy="${pt[1]}" r="4.5" fill="${pt[2].peak.color}" stroke="${col}" stroke-width="2"><title>${esc(pt[2].peak.name)} · ${pt[2].maxRp} RP</title></circle>`).join('');
     };
-    return `<svg viewBox="0 0 ${W} ${H}">${g}${s.map((v, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(v.code)}</text>`).join('')}${line('flex', '#A98BFF')}${line('solo', '#C6FF3D')}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}">${g}${s.map((v, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(v.code)}</text>`).join('')}${line('flex', '#A98BFF')}${line('solo', '#19D3C5')}</svg>`;
   }
 
   // Encounters tab

@@ -266,18 +266,21 @@
   async function topBaseline(queue) {
     try { const lb = await leaderboard(queue, 'pc', 1); return TF.topBaseline(lb.rows); } catch (e) { return TF.topBaseline([]); }
   }
+  // Comparison data from players stats.cc lists as banned for cheating (same file as the app's). Loaded once.
+  let modelJob = null;
+  function cheaterModel() {
+    if (!modelJob) modelJob = fetch('data/cheater-model.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(m => m && m.features ? m : null).catch(() => null);
+    return modelJob;
+  }
+  // Possible cheater check, the same rules as the app. Reads the player's recent matches too (one lookup,
+  // already used by the overview page), so single high-kill headshot games count.
   async function cheatCheck(p, queue, hist) {
     queue = queue === 'flex' ? 'flex' : 'solo';
     if (!p || p.hidden || p.cheater) return null;
     await queueData(p, queue);
-    const base = await topBaseline(queue);
-    const pre = TF.suspicionOf(p, queue, hist || [], base);
-    if (pre.possible || hist) return pre;
-    const S = TF.SUS, b = (TF.modeFor(p, queue) || {}).board || {};
-    const close = pre.signals.length > 0 || (b.kd != null && b.kd >= Math.min(S.kdHigh, Math.max(S.kdAbs, base.kd * S.kdTimes)) * 0.9);
-    if (!close) return pre;
-    const h = await history(p, 20).catch(() => []);
-    return TF.suspicionOf(p, queue, h, base);
+    const [base, model] = await Promise.all([topBaseline(queue), cheaterModel()]);
+    const h = hist || await history(p, 20).catch(() => []);
+    return TF.suspicionOf(p, queue, h || [], base, model);
   }
 
   function statsccLink(p) {
