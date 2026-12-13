@@ -448,3 +448,10 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
   .stat .v { font-size: 24px; }
   .p-name { font-size: 26px; }
 }
+
+/* Ranks page */
+.rk-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 10px; }
+.rk-grid > .rk-cell:first-child { grid-column: 1 / -1; justify-self: start; }
+.rk-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 8px 4px; border-radius: 10px; }
+.rk-cell b { font-size: 14px; }
+@media (max-width: 560px) { .rk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rk-cell .emb, .rk-cell svg { width: 52px !important; height: 52px !important; } }

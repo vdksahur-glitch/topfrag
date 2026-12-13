@@ -76,7 +76,7 @@
   function emblem(rank, size) {
     size = size || 56;
     const pic = rank && API.rankIcon && API.rankIcon(rank);
-    if (pic) return `<span class="emb" style="width:${size}px;height:${size}px">${drawEmblem(rank, size)}<img src="${esc(pic)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.parentNode.classList.add('pic')" onerror="this.remove()"></span>`;
+    if (pic) return `<span class="emb" style="width:${size}px;height:${size}px">${drawEmblem(rank, size)}<img src="${esc(pic)}" alt="" width="${size}" height="${size}" decoding="async" referrerpolicy="no-referrer" onload="this.parentNode.classList.add('pic')" onerror="this.remove()"></span>`;
     return drawEmblem(rank, size);
   }
   function drawEmblem(rank, size) {
@@ -304,12 +304,29 @@
       <div class="card"><h2 style="margin-bottom:10px">Can it get me banned?</h2><p class="dim" style="margin:0">No. Topfrag is a normal window. It only reads a screenshot of your screen, like a screen recorder, and never reads game memory, injects anything or touches the game files. Windows may warn about a new app the first time you open it.</p></div>`;
   }
 
+  // ---------- Ranks ----------
+  // Every rank and division with its rank points, newest rank pictures first.
+  function ranksPage() {
+    document.title = 'Ranks · Topfrag';
+    const tiers = TF.TIERS.filter(t => t.name !== 'Unranked');
+    const cell = (r, rp) => `<div class="rk-cell">${emblem(r, 64)}<b>${esc(r.name)}</b><span class="dim xs tnum">${rp}</span></div>`;
+    const row = (t, legacy) => {
+      if (t.name === 'Champion' && legacy) { const r = TF.rankFromRP(t.min, 10); r.name = 'Champion'; r.div = ''; r.legacy = true; return cell(r, '4,500+ RP'); }
+      return [0, 1, 2, 3, 4].map(i => { const rp = t.min + i * 100; const r = TF.rankFromRP(rp, 10); if (legacy) r.legacy = true;
+        return cell(r, t.name === 'Champion' && i === 4 ? '4,900+ RP' : `${int(rp)} to ${int(rp + 99)} RP`); }).join('');
+    };
+    const unr = legacy => { const r = TF.rankFromRP(0, 0); if (legacy) r.legacy = true; return cell(r, 'Not placed'); };
+    view.innerHTML = `<div class="fade"><h1>Ranks</h1><p class="dim" style="margin:6px 0 18px">Every Siege rank and division, and the rank points it takes.</p>
+      <section class="card"><div class="card-h"><h2>This season</h2></div><div class="rk-grid">${unr(false)}${tiers.map(t => row(t, false)).join('')}</div></section>
+      <section class="card" style="margin-top:16px"><div class="card-h"><h2>Before Y11S2</h2><span class="dim sm">Champion was one rank</span></div><div class="rk-grid">${unr(true)}${tiers.map(t => row(t, true)).join('')}</div></section></div>`;
+  }
+
   // ---------- Leaderboard ----------
   async function leaderboard(queue, plat, page) {
     queue = queue === 'flex' ? 'flex' : 'solo'; plat = ['pc', 'console', 'all'].includes(plat) ? plat : 'pc'; page = Math.max(1, page | 0 || 1);
     document.title = `${qShort(queue)} leaderboard · Topfrag`;
     const L = (q, p, n) => `#/leaderboard/${q}/${p}${n > 1 ? '/' + n : ''}`;
-    view.innerHTML = `<div class="lb-head fade"><div><h1>Leaderboards</h1><p class="dim" style="margin:6px 0 0">The highest ranked Siege players this season.</p></div>
+    view.innerHTML = `<div class="lb-head fade"><div><h1>Leaderboards</h1><p class="dim" style="margin:6px 0 0">The highest ranked Siege players this season. <a href="#/ranks">See all ranks</a></p></div>
         <div class="lb-tools">
           <div class="seg" role="group" aria-label="Queue"><a href="${L('solo', plat)}" class="${queue === 'solo' ? 'on' : ''}" ${queue === 'solo' ? 'aria-current="page"' : ''}>Solo/Duo</a><a href="${L('flex', plat)}" class="${queue === 'flex' ? 'on' : ''}" ${queue === 'flex' ? 'aria-current="page"' : ''}>Flex</a></div>
           <div class="seg" role="group" aria-label="Platform">${[['pc', 'PC'], ['console', 'Console'], ['all', 'All']].map(([k, l]) => `<a href="${L(queue, k)}" class="${plat === k ? 'on' : ''}" ${plat === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</div>
@@ -834,6 +851,7 @@
     if (parts[0] === 'leaderboard') { setNav('leaderboard'); return leaderboard(parts[1], parts[2], +parts[3]); }
     if (parts[0] === 'bans') { setNav('bans'); return bansPage(params); }
     if (parts[0] === 'app') { setNav('app'); return appPage(); }
+    if (parts[0] === 'ranks') { setNav('ranks'); return ranksPage(); }
     // A bare name after the # (topfrag.../#Vexa.GG) opens that player.
     if (parts.length === 1 && TF.NAME_RE.test(parts[0])) { location.replace(playerHref('pc', parts[0])); return; }
     setNav(''); document.title = 'Page not found · Topfrag';

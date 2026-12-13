@@ -91,30 +91,27 @@
 
   async function config() {
     if (!live()) return null;
-    try { const c = await get('/config', 24 * 60 * MIN); learnRankIcons(c); return c; } catch (e) { return null; }
+    try { return await get('/config', 24 * 60 * MIN); } catch (e) { return null; }
   }
-  // The in-game rank pictures, by rank name ("Champion II"), when the stats.cc data feed includes a picture
-  // address for each rank. Without one the site draws its own emblem.
-  const rankPics = new Map();
-  const okPicHost = u => { try { const h = new URL(u).hostname; return /(^|\.)stats\.cc$/.test(h) || /(^|\.)ubisoft\.com$/.test(h) || /(^|\.)ubi\.com$/.test(h) || /^ubisoft-[a-z0-9-]+\.akamaized\.net$/.test(h); } catch (e) { return false; } };
-  function learnRankIcons(cfg) {
-    if (!cfg || !cfg.ranks || rankPics.size) return;
-    const pickUrl = r => {
-      for (const k of ['image', 'image_url', 'icon', 'icon_url', 'img', 'image_small']) {
-        const v = r && r[k];
-        const u = typeof v === 'string' ? v : v && typeof v === 'object' ? (v.url || v.src || v.small || v.default) : null;
-        if (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) && okPicHost(u)) return u;
-      }
-      return null;
-    };
-    for (const r of Object.values(cfg.ranks)) {
-      const u = pickUrl(r);
-      if (u && r && typeof r.display === 'string') rankPics.set(r.display.trim().toLowerCase(), u);
-    }
+  // The in-game rank pictures. stats.cc serves one picture per rank, named by the rank's slug from /config:
+  // "v7-gold-iii", "v7-champion-i", "v7-unranked" for the ranks since Y11S2, and "gold-iii", "champion",
+  // "unranked" for the older ones. If a picture fails to load, the site draws its own emblem instead.
+  const RANK_PIC_BASE = 'https://static.stats.cc/siege/ranks/';
+  const TIER_SLUGS = ['copper', 'bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond', 'champion'];
+  function rankSlug(rank) {
+    if (!rank) return null;
+    const tier = String(rank.tier || '').toLowerCase(), div = String(rank.div || '').toLowerCase();
+    const pre = rank.legacy ? '' : 'v7-';
+    if (tier === 'unranked') return pre + 'unranked';
+    if (!TIER_SLUGS.includes(tier)) return null;
+    if (tier === 'champion' && !div) return 'champion';
+    if (!/^(i|ii|iii|iv|v)$/.test(div)) return null;
+    if (tier === 'champion' && rank.legacy) return 'champion';
+    return pre + tier + '-' + div;
   }
   function rankIcon(rank) {
-    if (!rank || !rankPics.size) return null;
-    return rankPics.get(String(rank.name || '').toLowerCase()) || (rank.tier === 'Champion' && !rank.div ? rankPics.get('champion') : null) || null;
+    const s = rankSlug(rank);
+    return s ? RANK_PIC_BASE + s + '-small.webp' : null;
   }
 
   // ---------- seasons (stats.cc season records) ----------
@@ -122,7 +119,7 @@
   const CHAMP_DIVS_FROM = 42;
   function oldChamp(b, n) {
     if (!b || !(n > 0) || n >= CHAMP_DIVS_FROM) return b;
-    for (const r of [b.rank, b.peak]) if (r && r.tier === 'Champion') { r.name = 'Champion'; r.short = 'CHAMP'; r.div = ''; }
+    for (const r of [b.rank, b.peak]) if (r) { r.legacy = true; if (r.tier === 'Champion') { r.name = 'Champion'; r.short = 'CHAMP'; r.div = ''; } }
     return b;
   }
   function seasonsFrom(prof, cfg) {
@@ -354,5 +351,5 @@
     return C.STATSCC_HOME || 'https://stats.cc';
   }
 
-  window.TFApi = { CHAMP_DIVS_FROM, rankIcon, seenRow, config, live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
+  window.TFApi = { CHAMP_DIVS_FROM, rankIcon, rankSlug, seenRow, config, live, player, cheatCheck, queueData, history, match, encounters, leaderboard, search, refresh, statsccLink, platKey, validName, PLATS, Problem };
 })();
