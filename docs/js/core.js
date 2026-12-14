@@ -153,10 +153,11 @@
   }
 
   // --- stats.cc (api.stats.cc/siege/v2) ---
-  // Season slugs are ordered by the season number in stats.cc's config, or by a Y11S4-style code as a fallback.
+  // Season slugs are ordered by year and season from stats.cc's config (Y11S4 is 44), or by a Y11S4-style code as a fallback.
   function seasonOrder(s, cfg) {
     const e = cfg && cfg.seasons && cfg.seasons[s];
-    if (e && num(e.season) != null) return num(e.season);
+    if (e && num(e.year) != null && num(e.season) != null) return (num(e.year) - 1) * 4 + num(e.season);
+    if (e && num(e.season) != null && num(e.season) > 4) return num(e.season);
     const m = /y(\d+)s(\d+)/i.exec(String(s || ''));
     if (m) return (+m[1] - 1) * 4 + +m[2];
     const d = /(\d+)/.exec(String(s || ''));

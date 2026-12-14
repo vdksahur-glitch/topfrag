@@ -317,7 +317,8 @@
       const cfg = await API.config();
       if (!cfg) return null;
       // Use the season stats.cc names as current; failing that, the newest season it lists.
-      let k = cfg.current_season;
+      let k = (cfg.constants && cfg.constants.slugs && cfg.constants.slugs.current_season) || cfg.current_season;
+      if (k && cfg.seasons && !cfg.seasons[k]) k = null;
       if (!k && cfg.seasons) k = Object.keys(cfg.seasons).sort((a, b) => TF.seasonOrder(b, cfg) - TF.seasonOrder(a, cfg))[0];
       if (!k) return null;
       const n = TF.seasonOrder(k, cfg), code = n > 0 ? TF.seasonYearFromId(n) : null;
