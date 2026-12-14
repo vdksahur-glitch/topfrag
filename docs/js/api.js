@@ -145,7 +145,7 @@
   }
 
   // ---------- sample mode ----------
-  const SAMPLE_SEASONS = ['Collision Point', 'Prep Phase', 'Daybreak', 'High Stakes', 'Operation Rauora', 'Twin Shells', 'Silent Hunt', 'Silent Fury'];
+  const SAMPLE_SEASONS = []; // made-up seasons show their code only
   function sampleRng(s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function sampleSeasons(p) {
     const r = sampleRng(Sample.seed(p.name + '#seasons'));
@@ -306,7 +306,7 @@
   // Name suggestions while typing. Only live, and only from 3 letters, so it costs few lookups.
   async function search(name, platform) {
     name = String(name || '').trim();
-    if (name.length < 3 || !/^[A-Za-z][A-Za-z0-9._-]*$/.test(name)) return [];
+    if (name.length < 3 || !validName(name, platKey(platform))) return [];
     if (!live()) {
       const pool = Sample.LOBBY.enemies.concat(Sample.LOBBY.allies);
       return pool.filter(n => n.toLowerCase().startsWith(name.toLowerCase())).map(n => ({ name: n, platform: 'pc' }));

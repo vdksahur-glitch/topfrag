@@ -206,7 +206,10 @@
       else if (ev.key === 'Escape') close();
     });
     input.addEventListener('blur', () => setTimeout(close, 120));
-    if (sel) sel.addEventListener('change', () => store.set('plat', sel.value));
+    const big = form.id === 'heroSearch';
+    const hint = () => { if (sel) input.placeholder = (big ? { pc: 'Ubisoft name', psn: 'PlayStation online ID', xbl: 'Xbox gamertag' } : { pc: 'Find a player', psn: 'PSN online ID', xbl: 'Xbox gamertag' })[sel.value] || input.placeholder; };
+    hint();
+    if (sel) sel.addEventListener('change', () => { store.set('plat', sel.value); hint(); });
     form.addEventListener('submit', ev => {
       ev.preventDefault();
       if (idx >= 0 && items[idx]) { const it = items[idx]; close(); return goPlayer(it.name, it.platform); }
@@ -228,7 +231,7 @@
     const recent = store.get('recent', []);
     view.innerHTML = `<section class="hero fade">
         <h1>Every Siege stat.<br><em>None of the clutter.</em></h1>
-        <p>Rank, RP, K/D and win rate for every player on the Solo/Duo and Flex leaderboards. Operators, maps and match history are coming soon.</p>
+        <p>Rank, RP, K/D and win rate for the top 100 Solo/Duo and Flex players on PC and console. Full profiles for every player are on the way.</p>
         <form class="search big" id="heroSearch" autocomplete="off" role="search">
           ${icon('search')}
           <input name="q" ${INPUT_ATTRS} placeholder="Ubisoft name, PSN or Xbox gamertag" aria-label="Player name">
@@ -245,7 +248,7 @@
       ${promo()}
       <div class="features">
         <div class="card feature"><div class="f-ico">${icon('layers')}</div><h3>Both ranked queues</h3><p>Solo/Duo and Flex kept apart: rank, division, RP, K/D, win % and matches.</p></div>
-        <div class="card feature"><div class="f-ico">${icon('map')}</div><h3>Operators and maps <span class="tag acc soon">Soon</span></h3><p>Mains on attack and defense, opening duels, and the maps a player wins and loses.</p></div>
+        <a class="card feature" href="#/leaderboard/solo/console"><div class="f-ico">${icon('up')}</div><h3>PC and console</h3><p>Separate boards for PC and console, with PlayStation and Xbox players tagged, and one board for everyone.</p><span class="more" style="margin-top:12px">Open the boards ${icon('right')}</span></a>
         <a class="card feature" href="#/ranks"><div class="f-ico">${icon('shield')}</div><h3>Every rank</h3><p>The in-game rank for every tier and division, Copper V to Champion I, with the RP each one needs.</p><span class="more" style="margin-top:12px">See every rank ${icon('right')}</span></a>
       </div>`;
     wireSearch($('#heroSearch'));
@@ -255,7 +258,7 @@
       const el = $('#' + id);
       try {
         const lb = await API.leaderboard('solo', plat, 1);
-        el.innerHTML = el.querySelector('.card-h').outerHTML + (lb.rows.length ? lb.rows.slice(0, 8).map(r => topRow(r, plat)).join('') : '<div class="muted sm">No players yet.</div>') + `<div style="margin-top:12px">${powered()}</div>`;
+        el.innerHTML = el.querySelector('.card-h').outerHTML + (lb.rows.length ? lb.rows.slice(0, 8).map(r => topRow(r, plat)).join('') : '<div class="muted sm">No players yet.</div>');
       } catch (e) { el.innerHTML = el.querySelector('.card-h').outerHTML + `<div class="muted sm">${esc(e.message)}</div>`; }
     };
     fill('topPc', 'pc'); fill('topConsole', 'console');
@@ -292,7 +295,7 @@
         <div class="bar-t"><b>ENEMY TEAM</b><span class="muted xs">Hold Tab</span></div>
         ${[['Nightjar.TV', 4720, '1.48'], ['Halcyon_7', 3980, '1.21'], ['brickwall', 3240, '1.05'], ['Ostrava', 3610, '0.97']].map(([n, rp, k]) => `<div class="mrow">${emblem(rk(rp), 24)}<span>${n}</span><span class="dim xs">${esc(rk(rp).name)}</span><b class="tnum">${k}</b></div>`).join('')}
         <div class="mrow">${emblem(null, 24)}<span class="muted">Player_2X8K</span><span class="dim xs">Hidden</span><b class="tnum muted">–</b></div>
-        <div class="ban"><span class="label">Ban now</span><span class="tag loss">${icon('ban')}Ash</span><span class="muted xs">Won the round? Thermite next</span></div>
+        <div class="ban"><span class="label">Ban now</span><span class="tag loss">${icon('ban')}Ash</span><span class="muted xs">If you win: ban Thermite</span></div>
       </div>
     </section>`;
   }
@@ -349,31 +352,35 @@
     queue = queue === 'flex' ? 'flex' : 'solo'; plat = ['pc', 'console', 'all'].includes(plat) ? plat : 'pc'; page = Math.max(1, page | 0 || 1);
     document.title = `${qShort(queue)} leaderboard · Topfrag`;
     const L = (q, p, n) => `#/leaderboard/${q}/${p}${n > 1 ? '/' + n : ''}`;
-    view.innerHTML = `<div class="lb-head fade"><div><h1>Leaderboards</h1><p class="dim" style="margin:6px 0 0"><span id="lbSeason">The highest ranked Siege players this season.</span> <a href="#/ranks">See all ranks</a></p></div>
+    view.innerHTML = `<div class="lb-head fade"><div><h1>Leaderboards</h1><p class="dim" style="margin:6px 0 0"><span id="lbSeason">Top ${qShort(queue)} players on ${{ pc: 'PC', console: 'console', all: 'every platform' }[plat]} this season.</span> <a href="#/ranks">See all ranks</a></p></div>
         <div class="lb-tools">
           <div class="seg" role="group" aria-label="Queue"><a href="${L('solo', plat)}" class="${queue === 'solo' ? 'on' : ''}" ${queue === 'solo' ? 'aria-current="page"' : ''}>Solo/Duo</a><a href="${L('flex', plat)}" class="${queue === 'flex' ? 'on' : ''}" ${queue === 'flex' ? 'aria-current="page"' : ''}>Flex</a></div>
           <div class="seg" role="group" aria-label="Platform">${[['pc', 'PC'], ['console', 'Console'], ['all', 'All']].map(([k, l]) => `<a href="${L(queue, k)}" class="${plat === k ? 'on' : ''}" ${plat === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</div>
           <label class="search lb-find">${icon('search')}<input id="lbFind" ${INPUT_ATTRS} placeholder="Find on this page" aria-label="Find a player on this page"></label>
         </div></div>${sampleNotice()}<div id="lbBody" style="margin-top:16px">${skel(160)}<div style="height:16px"></div>${skel(500)}</div>`;
     const body = $('#lbBody');
-    seasonLabel().then(x => { const el = $('#lbSeason'); if (x && el) el.textContent = `The highest ranked Siege players in ${x.code}${x.name ? ' ' + x.name : ''}.`; });
+    seasonLabel().then(x => { const el = $('#lbSeason'); if (x && el) el.textContent = `Top ${qShort(queue)} players on ${{ pc: 'PC', console: 'console', all: 'every platform' }[plat]} · ${x.code}${x.name ? ' ' + x.name : ''}.`; });
     let lb;
     try { lb = await API.leaderboard(queue, plat, page); } catch (e) { body.innerHTML = errorBox(e, true); $('[data-retry]', body).onclick = () => leaderboard(queue, plat, page); return; }
     if (!lb.rows.length) { body.innerHTML = `<div class="card empty fade"><div class="big">No players yet</div><p>${page > 1 ? 'This board doesn\'t have that many pages.' : 'Nobody is on this board yet this season.'}</p>${page > 1 ? `<a class="btn-ghost" href="${L(queue, plat, 1)}">Back to page 1</a>` : ''}</div>`; return; }
     const top3 = lb.rows.slice(0, 3), order = page === 1 && top3.length === 3 ? [top3[1], top3[0], top3[2]] : [];
-    const podium = order.length ? `<div class="podium fade">${order.map(r => { const h = rowHref(r, plat); return `<${h ? 'a' : 'div'} class="card p${r.pos}" ${linkAttrs(h)}><span class="wm" aria-hidden="true">${r.pos}</span><div class="pos-t">#${r.pos}</div><div class="em">${emblem(r.rank, r.pos === 1 ? 72 : 56)}</div><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="rp"><b class="tnum">${int(r.rp)} RP</b><span class="dim sm">${esc(r.rank ? r.rank.name : '')}</span></div><div class="dim sm kdw" style="margin-top:6px">${kd(r.kd)} K/D · ${pct(r.wr, 0)} win</div></${h ? 'a' : 'div'}>`; }).join('')}</div>` : '';
-    const delta = d => d == null || d === 0 ? '' : `<span class="${d > 0 ? 'delta-up' : 'delta-down'}"><span class="sr-only">${d > 0 ? 'Up' : 'Down'} </span>${icon(d > 0 ? 'up' : 'down')}${Math.abs(d)}</span>`;
+    const podium = order.length ? `<div class="podium fade">${order.map(r => { const h = rowHref(r, plat); return `<${h ? 'a' : 'div'} class="card p${r.pos}" ${linkAttrs(h)}><div class="pos-t">#${r.pos}</div><div class="em">${emblem(r.rank, r.pos === 1 ? 72 : 56)}</div><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="rp"><b class="tnum">${int(r.rp)} RP</b><span class="dim sm">${esc(r.rank ? r.rank.name : '')}</span></div><div class="dim sm kdw" style="margin-top:6px">${kd(r.kd)} K/D · ${pct(r.wr, 0)} win</div></${h ? 'a' : 'div'}>`; }).join('')}</div>` : '';
+    // Show the 24h column only when the moves add up (no two players coming from the same place).
+    const dRows = lb.rows.filter(r => r.delta != null && r.delta !== 0);
+    const fits = sign => { const prev = dRows.map(r => r.pos + sign * r.delta); return prev.every(p => p >= 1) && new Set(prev).size >= prev.length * 0.95; };
+    const dSign = dRows.length >= 3 && fits(1) ? 1 : dRows.length >= 3 && fits(-1) ? -1 : 0;
+    const delta = d => d == null ? '' : d === 0 ? '<span class="muted">–</span>' : (d = d * dSign, `<span class="${d > 0 ? 'delta-up' : 'delta-down'}"><span class="sr-only">${d > 0 ? 'Up' : 'Down'} </span>${icon(d > 0 ? 'up' : 'down')}${Math.abs(d)}</span>`);
     const row = r => {
       const h = rowHref(r, plat);
       const av = r.avatar ? avatar(r, 'sm') : '', pt = platTag(r, plat);
       const two = `<span class="nm2"><span>${esc(r.name)}${pt}</span><span class="sub2 muted xs tnum">${kd(r.kd)} K/D · ${pct(r.wr, 0)} win</span></span>`;
       const nm = r.hidden ? `<span class="name-cell muted">Hidden player</span>` : h ? `<a class="name-cell pl" ${linkAttrs(h)}>${av}${two}</a>` : `<span class="name-cell">${av}${two}</span>`;
-      return `<tr data-n="${esc(String(r.name).toLowerCase())}"><td><span class="pos p${r.pos}">${r.pos}</span></td><td>${nm}</td>
+      return `<tr data-n="${esc(String(r.name).toLowerCase())}"><td><span class="pos p${r.pos}">${r.pos}</span></td><td class="pcell">${nm}</td>
         <td><span class="name-cell" title="${esc(r.rank ? r.rank.name : '')}">${emblem(r.rank, 28)}<span class="sm dim rk-t">${esc(r.rank ? r.rank.name : '–')}</span></span></td>
-        <td class="r tnum"><b>${int(r.rp)}</b></td><td class="r xs tnum hide-sm">${delta(r.delta)}</td><td class="r tnum hide-sm">${kd(r.kd)}</td><td class="r tnum hide-sm">${pct(r.wr)}</td><td class="r tnum dim hide-sm">${int(r.matches)}</td>
+        <td class="r tnum"><b>${int(r.rp)}</b></td>${dSign ? `<td class="r tnum hide-sm">${delta(r.delta)}</td>` : ''}<td class="r tnum hide-sm">${kd(r.kd)}</td><td class="r tnum hide-sm">${pct(r.wr)}</td><td class="r tnum dim hide-sm">${int(r.matches)}</td>
 </tr>`;
     };
-    body.innerHTML = podium + `<section class="card fade">${tbl('Leaderboard', `<table class="t"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th><th class="r hide-sm" title="Places moved in the last 24 hours">24h</th><th class="r hide-sm">K/D</th><th class="r hide-sm">Win %</th><th class="r hide-sm">Matches</th></tr></thead><tbody>
+    body.innerHTML = podium + `<section class="card fade">${tbl('Leaderboard', `<table class="t"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th class="r">RP</th>${dSign ? '<th class="r hide-sm" title="Places moved in the last 24 hours">24h</th>' : ''}<th class="r hide-sm">K/D</th><th class="r hide-sm">Win %</th><th class="r hide-sm">Matches</th></tr></thead><tbody>
       ${lb.rows.map(row).join('')}</tbody></table>`, false)}<div class="muted sm" id="lbNone" role="status" hidden style="padding:16px 0 0">Nobody by that name on this page.</div></section>
       <nav class="pager" aria-label="Pages">${page > 1 ? `<a class="btn-ghost sm" href="${L(queue, plat, page - 1)}">${icon('left')}Previous</a>` : ''}<span class="dim sm">Page ${page}</span>${lb.more ? `<a class="btn-ghost sm" href="${L(queue, plat, page + 1)}">Next${icon('right')}</a>` : ''}</nav>
       <div style="text-align:center">${powered()}${lb.updated ? ` <span class="muted xs">· Updated ${esc(ago(lb.updated))}</span>` : ''}</div>`;
@@ -476,17 +483,24 @@
     view.innerHTML = `<section class="p-hero fade" ${col ? `style="--tier:${col};--tier-soft:${soft(col, 0.14)}"` : ''}>
         ${rank ? emblem(rank, 96) : `<div class="emb-ph" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</div>`}
         <div class="who"><div class="p-title"><h1 class="p-name">${esc(r ? r.name : name)}</h1></div>
-          ${r ? `<div class="p-rank" style="color:${col}">${esc(rank.name)}<span class="tnum">${int(r.rp)} RP</span><span class="muted sm" style="margin-left:10px;font-weight:600;letter-spacing:.06em">${qShort(q)}</span></div>` : ''}
-          <div class="p-meta"><span>${esc(r && r.platform ? platName(API.platKey(r.platform)) : r && plat !== 'pc' ? 'Console' : platName(plat))}</span>${r && r.level ? `<span>Level ${int(r.level)}</span>` : ''}<span id="spSeason" hidden></span></div></div>
+          ${r ? `<div class="p-rank" style="color:${col}">${esc(rank.name)}<span class="tnum">${int(r.rp)} RP</span></div>` : ''}
+          <div class="p-meta"><span>${esc(r && r.platform ? platName(API.platKey(r.platform)) : r && plat !== 'pc' ? 'Console' : platName(plat))}</span>${r ? `<span>${qShort(q)}</span>` : ''}${r && r.level ? `<span>Level ${int(r.level)}</span>` : ''}<span id="spSeason" hidden></span></div></div>
         <div class="p-actions"><button class="btn-ghost sm" id="btnShare">${icon('link')}Copy link</button></div></section>
       ${r ? `<div class="stats s4" style="margin-top:16px">
         ${T('Board position', '#' + int(r.pos), `${qShort(q)} · ${plat === 'pc' ? 'PC' : 'Console'}`)}${T('K/D', kd(r.kd), '', kdClass(r.kd))}${T('Win %', pct(r.wr), '', r.wr == null ? '' : r.wr >= 0.55 ? 'win' : r.wr < 0.45 ? 'loss' : '')}${T('Matches', int(r.matches), 'this season')}
       </div>` : ''}
       ${oq ? `<a class="card oq-line" href="#/leaderboard/${oq}/${plat === 'pc' ? 'pc' : 'console'}">${emblem(ro.rank, 36)}<span><span class="label" style="display:block">${qName(oq)}</span><b>${esc(ro.rank.name)}</b> <span class="dim tnum">${int(ro.rp)} RP · #${int(ro.pos)} · ${kd(ro.kd)} K/D</span></span><span class="more" style="margin-left:auto">Board ${icon('right')}</span></a>` : ''}
-      <section class="card note-card" style="margin-top:16px"><h3>${r ? 'Operators, maps and matches are coming' : `${esc(name)} isn't in the top 100`}</h3><p class="dim" style="margin:4px 0 14px">${r ? `These numbers come from the ${qShort(q)} leaderboard. Operators, maps, match history and past seasons will show here once full profiles open up.` : `Right now Topfrag shows players in the top 100 of the ${plat === 'pc' ? 'PC' : 'console'} Solo/Duo and Flex leaderboards. Check the name and platform, or look through the boards. Full profiles for every player are coming.`}</p><div class="acts" style="display:flex;gap:10px;flex-wrap:wrap">${r ? '' : '<a class="btn-ghost sm" href="#/">Back to search</a>'}<a class="btn-ghost sm" href="#/leaderboard/solo/${plat === 'pc' ? 'pc' : 'console'}">Solo/Duo leaderboard</a><a class="btn-ghost sm" href="#/leaderboard/flex/${plat === 'pc' ? 'pc' : 'console'}">Flex leaderboard</a></div></section>
+      ${r ? `<section class="card top-list" id="spNear" style="margin-top:16px"><div class="card-h"><h2>Around #${int(r.pos)} · ${qShort(q)} · ${plat === 'pc' ? 'PC' : 'Console'}</h2><a class="more" href="#/leaderboard/${q}/${plat === 'pc' ? 'pc' : 'console'}">Full board ${icon('right')}</a></div>${skel(240)}</section>
+      <p class="dim sm" style="margin:16px 0 0">These numbers come from the ${qShort(q)} leaderboard. Operators, maps, match history and past seasons will show here once full profiles open up.</p>` : `<section class="card note-card" style="margin-top:16px"><h3>${esc(name)} isn't in the top 100</h3><p class="dim" style="margin:4px 0 14px">Right now Topfrag shows players in the top 100 of the ${plat === 'pc' ? 'PC' : 'console'} Solo/Duo and Flex leaderboards. Check the name and platform, or look through the boards. Full profiles for every player are coming.</p><div class="acts" style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn-ghost sm" href="#/">Back to search</a><a class="btn-ghost sm" href="#/leaderboard/solo/${plat === 'pc' ? 'pc' : 'console'}">Solo/Duo leaderboard</a><a class="btn-ghost sm" href="#/leaderboard/flex/${plat === 'pc' ? 'pc' : 'console'}">Flex leaderboard</a></div></section>`}
       <div style="margin-top:20px">${powered({ name: r ? r.name : name, profileId: r && r.id })}</div>`;
     $('#btnShare').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)); };
-    if (r) seasonLabel().then(x => { const el = $('#spSeason'); if (x && el && location.hash === here) { el.textContent = 'Season ' + x.code; el.hidden = false; } });
+    if (r) seasonLabel().then(x => { const el = $('#spSeason'); if (x && el && location.hash === here) { el.textContent = x.code + (x.name ? ' ' + x.name : ''); el.hidden = false; } });
+    if (r) API.leaderboard(q, plat === 'pc' ? 'pc' : 'console', 1).then(lb => {
+      const el = $('#spNear'); if (!el || location.hash !== here) return;
+      const i = lb.rows.findIndex(x => x.pos === r.pos); if (i < 0) { el.remove(); return; }
+      const s = Math.max(0, Math.min(i - 2, lb.rows.length - 5)), bp = plat === 'pc' ? 'pc' : 'console';
+      el.innerHTML = el.querySelector('.card-h').outerHTML + lb.rows.slice(s, s + 5).map(x => x.pos === r.pos ? topRow(x, bp).replace('class="row"', 'class="row me" aria-current="true"') : topRow(x, bp)).join('');
+    }).catch(() => { const el = $('#spNear'); if (el) el.remove(); });
   }
   // After a control re-draws the page, put keyboard focus back on it.
   const refocus = sel => { const el = $(sel); if (el) el.focus({ preventScroll: true }); };
