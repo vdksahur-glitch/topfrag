@@ -315,7 +315,11 @@
   async function seasonLabel() {
     try {
       const cfg = await API.config();
-      const k = cfg && cfg.current_season; if (!k) return null;
+      if (!cfg) return null;
+      // Use the season stats.cc names as current; failing that, the newest season it lists.
+      let k = cfg.current_season;
+      if (!k && cfg.seasons) k = Object.keys(cfg.seasons).sort((a, b) => TF.seasonOrder(b, cfg) - TF.seasonOrder(a, cfg))[0];
+      if (!k) return null;
       const n = TF.seasonOrder(k, cfg), code = n > 0 ? TF.seasonYearFromId(n) : null;
       const e = cfg.seasons && cfg.seasons[k], nm = e && typeof e.display === 'string' ? e.display.trim().slice(0, 40) : '';
       return code ? { code, name: nm } : null;
